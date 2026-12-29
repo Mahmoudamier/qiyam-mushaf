@@ -3,6 +3,8 @@
 تطبيق أندرويد عربي مخصّص لقراءة القرآن الكريم أثناء صلاة قيام الليل: مصحف المدينة النبوية
 برواية حفص عن عاصم، يعمل دون إنترنت، بلا إعلانات ولا حسابات، وبواجهة هادئة بالوضع الفاتح فقط.
 
+**المستودع:** https://github.com/Mahmoudamier/qiyam-mushaf — **التنزيل:** [أحدث إصدار (APK)](https://github.com/Mahmoudamier/qiyam-mushaf/releases/latest)
+
 | الرئيسية | قراءة المصحف | عنوان السورة والبسملة | صفحة ٦٠٤ |
 | --- | --- | --- | --- |
 | ![الرئيسية](docs/screenshots/01-home.png) | ![المصحف](docs/screenshots/02-reader-page-440.png) | ![شريط السورة](docs/screenshots/03-reader-surah-band.png) | ![صفحة ٦٠٤](docs/screenshots/04-reader-page-604.png) |
