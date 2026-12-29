@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cream">#F8F4EA</color>
+    <color name="paper">#FFFDF7</color>
+    <color name="forest">#0E3B2E</color>
+    <color name="forest_deep">#082A20</color>
+    <color name="gold">#C29A55</color>
+    <color name="ink">#17231E</color>
+    <color name="muted">#62716A</color>
+    <color name="line">#E4DCCB</color>
+    <color name="white">#FFFFFF</color>
+    <color name="transparent">#00000000</color>
+    <color name="ic_launcher_bg">#0E3B2E</color>
+    <color name="widget_cream_text">#FFFDF7</color>
+    <color name="widget_gold_text">#EAD9B6</color>
+    <color name="widget_muted">#62716A</color>
+    <color name="widget_green">#0E3B2E</color>
+    <color name="widget_meta">#3E5148</color>
+</resources>

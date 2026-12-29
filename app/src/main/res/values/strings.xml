@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">قيام</string>
+    <string name="widget_small_label">قيام — آخر موضع قراءة</string>
+    <string name="widget_small_description">يعرض آخر صفحة قرأتها مع اسم السورة وزر متابعة القراءة.</string>
+    <string name="widget_medium_label">قيام — بطاقة آخر موضع</string>
+    <string name="widget_medium_description">يعرض آخر موضع قراءة بتفاصيل السورة والصفحة والجزء والحزب.</string>
+</resources>

@@ -1,0 +1,20 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+
+# Signing material — never commit
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+captures/
+
+# Outputs
+dist/

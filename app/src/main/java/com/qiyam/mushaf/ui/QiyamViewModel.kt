@@ -1,0 +1,141 @@
+package com.qiyam.mushaf.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.qiyam.mushaf.data.AppSettings
+import com.qiyam.mushaf.data.BookmarkEntity
+import com.qiyam.mushaf.data.BookmarkRepository
+import com.qiyam.mushaf.data.LastRead
+import com.qiyam.mushaf.data.NavMode
+import com.qiyam.mushaf.data.QiyamDatabase
+import com.qiyam.mushaf.data.QuranData
+import com.qiyam.mushaf.data.QuranRepository
+import com.qiyam.mushaf.data.SessionInfo
+import com.qiyam.mushaf.data.SettingsStore
+import com.qiyam.mushaf.widget.WidgetUpdater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+sealed interface LastReadState {
+    data object Loading : LastReadState
+    data object None : LastReadState
+    data class Present(val data: LastRead) : LastReadState
+}
+
+data class SessionStats(val pages: Int = 0, val hizbs: Int = 0, val juzs: Int = 0) {
+    companion object {
+        fun from(quran: QuranData?, session: SessionInfo, todayEpochDay: Long): SessionStats {
+            if (quran == null || session.epochDay != todayEpochDay) return SessionStats()
+            val pages = session.pages.filter { it in 1..quran.pages.size }
+            if (pages.isEmpty()) return SessionStats()
+            val hizbs = mutableSetOf<Int>()
+            val juzs = mutableSetOf<Int>()
+            for (n in pages) {
+                val p = quran.page(n)
+                hizbs += p.hizb..p.hizbEnd
+                juzs += p.juz..p.juzEnd
+            }
+            return SessionStats(pages = pages.size, hizbs = hizbs.size, juzs = juzs.size)
+        }
+    }
+}
+
+class QiyamViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application.applicationContext
+    private val quranRepository = QuranRepository(app)
+    private val store = SettingsStore(app)
+    private val database = QiyamDatabase.build(app)
+    private val bookmarkRepository = BookmarkRepository(database.bookmarkDao())
+
+    private val _quran = MutableStateFlow<QuranData?>(null)
+    val quran: StateFlow<QuranData?> = _quran
+
+    val settings: StateFlow<AppSettings> = store.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    val lastReadState: StateFlow<LastReadState> = store.lastRead
+        .map<LastRead?, LastReadState> { if (it == null) LastReadState.None else LastReadState.Present(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LastReadState.Loading)
+
+    val bookmarks: StateFlow<List<BookmarkEntity>> = bookmarkRepository.bookmarks
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val session: StateFlow<SessionInfo> = store.session
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SessionInfo())
+
+    /** Incremented whenever the app is opened from a widget's "continue reading" action. */
+    val continueEvent = MutableStateFlow(0)
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            _quran.value = quranRepository.load()
+        }
+    }
+
+    fun requestContinue() {
+        continueEvent.value += 1
+    }
+
+    fun consumeContinue() {
+        continueEvent.value = 0
+    }
+
+    /**
+     * Called when a mushaf page settles in the reader. Always records the page in today's
+     * session; updates "last read" only when automatic saving is enabled. Bookmarks live in
+     * a different database and are never touched here.
+     */
+    fun onPageViewed(page: Int) {
+        val quran = _quran.value ?: return
+        if (page !in 1..quran.pages.size) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val today = LocalDate.now().toEpochDay()
+            store.recordSessionPage(page, today)
+            if (settings.value.autoSave) {
+                store.saveLastRead(quran.page(page))
+            }
+            WidgetUpdater.refreshAsync(app)
+        }
+    }
+
+    fun resetSession() {
+        viewModelScope.launch(Dispatchers.IO) {
+            store.resetSession(LocalDate.now().toEpochDay())
+        }
+    }
+
+    fun setAutoSave(value: Boolean) = viewModelScope.launch(Dispatchers.IO) { store.setAutoSave(value) }
+    fun setPageZoom(value: Float) = viewModelScope.launch(Dispatchers.IO) { store.setPageZoom(value) }
+    fun setBrightness(value: Float) = viewModelScope.launch(Dispatchers.IO) { store.setBrightness(value) }
+    fun setKeepScreenOn(value: Boolean) = viewModelScope.launch(Dispatchers.IO) { store.setKeepScreenOn(value) }
+    fun setNavMode(value: NavMode) = viewModelScope.launch(Dispatchers.IO) { store.setNavMode(value) }
+
+    fun addBookmark(name: String, page: Int) {
+        val quran = _quran.value ?: return
+        if (name.isBlank() || page !in 1..quran.pages.size) return
+        viewModelScope.launch(Dispatchers.IO) {
+            bookmarkRepository.add(name, quran.page(page))
+        }
+    }
+
+    fun renameBookmark(id: Long, name: String) = viewModelScope.launch(Dispatchers.IO) {
+        bookmarkRepository.rename(id, name)
+    }
+
+    fun deleteBookmark(id: Long) = viewModelScope.launch(Dispatchers.IO) {
+        bookmarkRepository.delete(id)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        database.close()
+    }
+}

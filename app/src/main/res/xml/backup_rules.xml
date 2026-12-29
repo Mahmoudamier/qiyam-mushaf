@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+    <include domain="database" path="qiyam_bookmarks.db" />
+    <exclude domain="sharedpref" path="qiyam_prefs.preferences_pb" />
+</full-backup-content>
