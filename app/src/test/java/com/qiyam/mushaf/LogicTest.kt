@@ -6,6 +6,7 @@ import com.qiyam.mushaf.data.SessionInfo
 import com.qiyam.mushaf.data.SettingsStore
 import com.qiyam.mushaf.ui.SessionStats
 import com.qiyam.mushaf.util.ArabicText
+import com.qiyam.mushaf.util.PageTurn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,6 +74,22 @@ class LogicTest {
         assertEquals(SessionStats(), SessionStats.from(quran, SessionInfo(epochDay = today - 1, pages = setOf(1, 2)), today))
         assertEquals(SessionStats(), SessionStats.from(quran, SessionInfo(epochDay = today, pages = setOf(0, 605)), today))
         assertEquals(SessionStats(), SessionStats.from(null, SessionInfo(epochDay = today, pages = setOf(1)), today))
+    }
+
+    @Test
+    fun prayerPageTurnsUseEdgesAndVolumeKeys() {
+        // RTL mushaf: the left edge is the next page, the right edge the previous one.
+        assertEquals(1, PageTurn.forEdgeTap(0f))
+        assertEquals(1, PageTurn.forEdgeTap(0.29f))
+        assertEquals(0, PageTurn.forEdgeTap(0.30f))
+        assertEquals(0, PageTurn.forEdgeTap(0.5f))
+        assertEquals(0, PageTurn.forEdgeTap(0.70f))
+        assertEquals(-1, PageTurn.forEdgeTap(0.71f))
+        assertEquals(-1, PageTurn.forEdgeTap(1f))
+        // KeyEvent.KEYCODE_VOLUME_DOWN = 25 turns forward; KEYCODE_VOLUME_UP = 24 goes back.
+        assertEquals(1, PageTurn.forVolumeKey(25))
+        assertEquals(-1, PageTurn.forVolumeKey(24))
+        assertEquals(0, PageTurn.forVolumeKey(66))
     }
 
     @Test

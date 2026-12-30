@@ -3,8 +3,11 @@ package com.qiyam.mushaf.ui.reader
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,6 +16,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +56,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.BrightnessLow
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -81,16 +88,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -99,6 +109,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -125,19 +136,100 @@ import com.qiyam.mushaf.ui.theme.Ink
 import com.qiyam.mushaf.ui.theme.InkSoft
 import com.qiyam.mushaf.ui.theme.Line
 import com.qiyam.mushaf.ui.theme.Muted
+import com.qiyam.mushaf.ui.theme.PagePaper
+import com.qiyam.mushaf.ui.theme.PagePaperEdge
 import com.qiyam.mushaf.ui.theme.Paper
 import com.qiyam.mushaf.ui.theme.ReaderBackground
 import com.qiyam.mushaf.ui.theme.Sage
 import com.qiyam.mushaf.ui.theme.SageDeep
 import com.qiyam.mushaf.ui.theme.SageLight
 import com.qiyam.mushaf.util.ArabicText
+import com.qiyam.mushaf.util.PageTurn
+import com.qiyam.mushaf.util.ReaderVolumeKeys
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val AUTO_HIDE_MS = 5000L
+
+/** A horizontal drag of 12 % of the page width is enough to turn the page. */
+private const val FLIP_FRACTION = 0.12f
+
+/** A flick faster than this (dp/s) turns the page however short it is. */
+private const val FLIP_VELOCITY_DP = 420f
+
+/** Duration of the settle animation after a drag. */
+private const val SNAP_MS = 260
+
+/**
+ * Page turning for the mushaf: the page follows the finger one-to-one and, on release, settles on
+ * the neighbouring page when the swipe covered at least 12 % of the width or was a quick flick.
+ * The pager itself stays passive so nothing (touch slop, nested scrollables, half-screen
+ * thresholds) can make turning a page feel heavy.
+ */
+private fun Modifier.pageTurnGesture(
+    enabled: Boolean,
+    pagerState: PagerState,
+    scope: CoroutineScope,
+    total: Int,
+): Modifier = this.pointerInput(enabled, total) {
+    if (!enabled) return@pointerInput
+    val tracker = VelocityTracker()
+    val flickVelocity = FLIP_VELOCITY_DP.dp.toPx()
+    var startPage = 0
+    var startX = 0f
+    var totalDx = 0f
+    var snapJob: Job? = null
+
+    fun settle(target: Int, duration: Int) {
+        snapJob?.cancel()
+        snapJob = scope.launch {
+            pagerState.animateScrollToPage(
+                page = target.coerceIn(0, total - 1),
+                animationSpec = tween(durationMillis = duration, easing = FastOutSlowInEasing),
+            )
+        }
+    }
+
+    detectHorizontalDragGestures(
+        onDragStart = { offset ->
+            snapJob?.cancel()
+            startPage = pagerState.currentPage
+            startX = offset.x
+            totalDx = 0f
+            tracker.resetTracking()
+            tracker.addPosition(SystemClock.uptimeMillis(), offset)
+        },
+        onHorizontalDrag = { change, dragAmount ->
+            change.consume()
+            // Measured from the touchdown point, so the distance the finger actually travelled
+            // counts — dragAmount alone starts only after the touch slop has been consumed.
+            totalDx = change.position.x - startX
+            tracker.addPosition(change.uptimeMillis, change.position)
+            // The mushaf runs right-to-left: dragging the page to the left (negative dx) brings the
+            // next page in, which is a positive scroll delta for the pager.
+            pagerState.dispatchRawDelta(-dragAmount)
+        },
+        onDragEnd = {
+            val vx = tracker.calculateVelocity().x
+            val threshold = size.width * FLIP_FRACTION
+            val toNext = totalDx <= -threshold || vx <= -flickVelocity
+            val toPrev = totalDx >= threshold || vx >= flickVelocity
+            val target = when {
+                toNext && !toPrev -> startPage + 1
+                toPrev && !toNext -> startPage - 1
+                else -> startPage
+            }
+            val pages = kotlin.math.abs(target - startPage)
+            settle(target, if (pages == 0) 180 else SNAP_MS)
+        },
+        onDragCancel = { settle(startPage, 180) },
+    )
+}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -197,6 +289,11 @@ fun ReaderScreen(
     val pageBookmarks = remember(bookmarks, currentPage.n) { bookmarks.filter { it.page == currentPage.n } }
     val zoom = settings.pageZoom
     val swipeEnabled = settings.navMode != NavMode.BUTTONS && zoom <= 1.001f
+    // Edge taps and the volume keys turn the page with the least possible movement while praying;
+    // they follow the same availability as swiping (off in buttons-only mode and when zoomed in).
+    val edgeTapEnabled = swipeEnabled
+    val sheetOpenNow by rememberUpdatedState(sheetOpen)
+    val edgeTapNow by rememberUpdatedState(edgeTapEnabled)
 
     fun wake() {
         tick++
@@ -288,27 +385,68 @@ fun ReaderScreen(
         scope.launch { pagerState.animateScrollToPage(target) }
     }
 
+    /**
+     * Turns one page silently — for edge taps and volume keys while praying. It never shows the
+     * controls (they stay hidden if they were hidden, and only their hide timer restarts), and it
+     * answers with a soft haptic tick so the turn is felt without looking away from the mushaf.
+     */
+    fun turnPageSilently(delta: Int): Boolean {
+        if (pagerState.isScrollInProgress) return false
+        val target = pagerState.currentPage + delta
+        if (target !in 0 until total) return false
+        if (controlsVisible) tick++
+        scope.launch {
+            pagerState.animateScrollToPage(
+                page = target,
+                animationSpec = tween(durationMillis = SNAP_MS, easing = FastOutSlowInEasing),
+            )
+        }
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        return true
+    }
+
+    // ---- Volume keys turn the page while reading (handled in MainActivity.dispatchKeyEvent) ----
+    DisposableEffect(Unit) {
+        ReaderVolumeKeys.handler = { delta ->
+            if (!sheetOpenNow && edgeTapNow) turnPageSilently(delta) else false
+        }
+        onDispose { ReaderVolumeKeys.handler = null }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Paper)
+            .background(PagePaperEdge)
             .pointerInput(Unit) {
-                detectTapGestures(onTap = {
-                    if (sheetOpen) return@detectTapGestures
-                    if (controlsVisible) {
+                // A tap on the page: on an edge it turns the page (the least movement possible
+                // while standing in prayer), in the centre it toggles the controls. detectTapGestures
+                // ignores anything that became a swipe, so turning a page never pops the controls up.
+                detectTapGestures(onTap = { offset ->
+                    if (sheetOpenNow) return@detectTapGestures
+                    val delta = if (edgeTapNow) {
+                        PageTurn.forEdgeTap(offset.x / size.width.coerceAtLeast(1))
+                    } else {
+                        0
+                    }
+                    if (delta != 0) {
+                        turnPageSilently(delta)
+                    } else if (controlsVisible) {
                         controlsVisible = false
                     } else {
                         controlsVisible = true
                         tick++
                     }
                 })
-            },
+            }
+            .pageTurnGesture(enabled = swipeEnabled, pagerState = pagerState, scope = scope, total = total),
     ) {
         // The mushaf page itself is the whole screen: paper edge to edge, behind the system bars.
+        // The pager is driven by pageTurnGesture below, which turns the page on a short, light
+        // swipe (12 % of the width or a quick flick) instead of asking for half the screen.
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = swipeEnabled,
+            userScrollEnabled = false,
             beyondViewportPageCount = 1,
             key = { it },
         ) { index ->
@@ -316,100 +454,91 @@ fun ReaderScreen(
                 page = data.page(index + 1),
                 quran = data,
                 zoom = zoom,
-                topInset = safeTopPx,
-                bottomInset = safeBottomPx,
             )
         }
 
-        // ---------------- Top bar (floats over the page on a soft paper scrim) ----------------
+        // ---------------- Edge hints: shown only with the controls, to teach the edge taps ----------------
+        AnimatedVisibility(
+            visible = controlsVisible && edgeTapEnabled,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            // RTL: the previous page lives on the right (start), the next page on the left (end).
+            EdgeHint(
+                icon = Icons.Rounded.ChevronRight,
+                contentDescription = "الصفحة السابقة — المس الحافة اليمنى",
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
+            )
+            EdgeHint(
+                icon = Icons.Rounded.ChevronLeft,
+                contentDescription = "الصفحة التالية — المس الحافة اليسرى",
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
+            )
+        }
+
+        // ---------------- Top controls: three floating buttons that leave the page uncovered ----------------
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 3 },
-            exit = fadeOut(tween(220)) + slideOutVertically(tween(220)) { -it / 3 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 3 },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Paper,
-                            0.70f to Paper.copy(alpha = 0.92f),
-                            1f to Paper.copy(alpha = 0f),
-                        )
-                    )
-                    .padding(top = safeTop)
-                    .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp),
+                    .padding(top = safeTop + 6.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIconButton(
+                FloatingCircleButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "رجوع",
                     onClick = onBack,
-                    container = Sage,
-                    tint = Forest,
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = currentPage.surahName,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Forest,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "الجزء ${ArabicText.digits(currentPage.juz)} • الحزب ${ArabicText.digits(currentPage.hizb)} • الربع ${ArabicText.digits(currentPage.rub)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                RoundIconButton(
+                Spacer(Modifier.weight(1f))
+                FloatingCircleButton(
                     icon = if (pageBookmarks.isNotEmpty()) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     contentDescription = "العلامات المرجعية",
+                    tint = if (pageBookmarks.isNotEmpty()) GoldDeep else Forest,
                     onClick = {
                         wake()
                         showBookmarkSheet = true
                     },
-                    container = Sage,
-                    tint = if (pageBookmarks.isNotEmpty()) GoldDeep else Forest,
                 )
                 Spacer(Modifier.width(8.dp))
-                RoundIconButton(
+                FloatingCircleButton(
                     icon = Icons.Rounded.Tune,
                     contentDescription = "العرض والسطوع",
                     onClick = {
                         wake()
                         showDisplaySheet = true
                     },
-                    container = Sage,
-                    tint = Forest,
                 )
             }
         }
 
-        // ---------------- Bottom bar ----------------
+        // ---------------- Bottom pill: position, progress and page-turn buttons ----------------
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
-            exit = fadeOut(tween(220)) + slideOutVertically(tween(220)) { it / 3 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 3 },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Paper.copy(alpha = 0f),
-                            0.32f to Paper.copy(alpha = 0.94f),
-                            1f to Paper,
-                        )
+                    .padding(bottom = safeBottom + 10.dp)
+                    .padding(horizontal = 16.dp)
+                    .shadow(
+                        14.dp,
+                        RoundedCornerShape(30.dp),
+                        ambientColor = Forest.copy(alpha = 0.16f),
+                        spotColor = Forest.copy(alpha = 0.20f),
                     )
-                    .padding(bottom = safeBottom)
-                    .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 14.dp),
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Paper)
+                    .border(1.dp, Line.copy(alpha = 0.85f), RoundedCornerShape(30.dp))
+                    .padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (settings.navMode != NavMode.SWIPE) {
@@ -422,20 +551,46 @@ fun ReaderScreen(
                 }
                 Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable {
                             wake()
                             showJumpDialog = true
                         }
-                        .padding(vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${currentPage.surahName} • ${ArabicText.digits(currentIndex + 1)} / ${ArabicText.digits(total)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Forest,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        if (zoom > 1.001f) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(GoldSoft)
+                                    .clickable { viewModel.setPageZoom(1f) }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = "ملاءمة ١٠٠٪",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GoldDeep,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "${ArabicText.digits(currentIndex + 1)} / ${ArabicText.digits(total)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Forest,
-                        fontWeight = FontWeight.Bold,
+                        text = "الجزء ${ArabicText.digits(currentPage.juz)} • الحزب ${ArabicText.digits(currentPage.hizb)} • الربع ${ArabicText.digits(currentPage.rub)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                        maxLines = 1,
                     )
                     Spacer(Modifier.height(6.dp))
                     Box(
@@ -453,12 +608,6 @@ fun ReaderScreen(
                                 .background(Gold),
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "اضغط للانتقال إلى صفحة",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
                 }
                 if (settings.navMode != NavMode.SWIPE) {
                     BigNavButton(
@@ -516,35 +665,101 @@ fun ReaderScreen(
 }
 
 @Composable
-private fun PagePane(page: MushafPage, quran: QuranData, zoom: Float, topInset: Int, bottomInset: Int) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+private fun PagePane(page: MushafPage, quran: QuranData, zoom: Float) {
+    if (zoom in 0.999f..1.001f) {
+        // At 100 % the page is exactly the viewport: no scrollable is attached, so nothing competes
+        // with the pager for a horizontal drag — every swipe turns the page immediately.
+        MushafPageSheet(page = page, quran = quran, modifier = Modifier.fillMaxSize())
+        return
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(PagePaperEdge)) {
         val contentW = maxWidth * zoom
         val contentH = maxHeight * zoom
-        val vScroll = rememberScrollState()
-        val hScroll = rememberScrollState()
+        if (zoom < 0.999f) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                MushafPageSheet(
+                    page = page,
+                    quran = quran,
+                    modifier = Modifier.size(contentW, contentH),
+                )
+            }
+        } else {
+            val vScroll = rememberScrollState()
+            val hScroll = rememberScrollState()
 
-        // When the zoom changes, keep the middle of the page in view instead of jumping to a corner.
-        LaunchedEffect(zoom) {
-            withFrameNanos { }
-            vScroll.scrollTo(vScroll.maxValue / 2)
-            hScroll.scrollTo(hScroll.maxValue / 2)
+            // When the zoom changes, keep the middle of the page in view instead of jumping to a corner.
+            LaunchedEffect(zoom) {
+                withFrameNanos { }
+                vScroll.scrollTo(vScroll.maxValue / 2)
+                hScroll.scrollTo(hScroll.maxValue / 2)
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(vScroll)
+                    .horizontalScroll(hScroll),
+                contentAlignment = Alignment.Center,
+            ) {
+                MushafPageSheet(
+                    page = page,
+                    quran = quran,
+                    modifier = Modifier.size(contentW, contentH),
+                )
+            }
         }
+    }
+}
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(vScroll)
-                .horizontalScroll(hScroll),
-            contentAlignment = Alignment.Center,
-        ) {
-            MushafPageSheet(
-                page = page,
-                quran = quran,
-                modifier = Modifier.size(contentW, contentH),
-                topInset = topInset * zoom,
-                bottomInset = bottomInset * zoom,
+/** A quiet chevron on a page edge, hinting that tapping there turns the page. Purely visual: it consumes no touches. */
+@Composable
+private fun EdgeHint(icon: ImageVector, contentDescription: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Paper.copy(alpha = 0.55f))
+            .border(1.dp, Line.copy(alpha = 0.45f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Forest.copy(alpha = 0.55f),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun FloatingCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color = Forest,
+    size: Dp = 46.dp,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .shadow(
+                10.dp,
+                CircleShape,
+                ambientColor = Forest.copy(alpha = 0.20f),
+                spotColor = Forest.copy(alpha = 0.24f),
             )
-        }
+            .clip(CircleShape)
+            .background(Paper)
+            .border(1.dp, Line.copy(alpha = 0.9f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -557,7 +772,7 @@ private fun BigNavButton(
 ) {
     Box(
         modifier = Modifier
-            .size(56.dp)
+            .size(46.dp)
             .clip(CircleShape)
             .background(if (enabled) Sage else SageLight)
             .border(1.dp, if (enabled) SageDeep else Line, CircleShape)
@@ -568,7 +783,7 @@ private fun BigNavButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (enabled) Forest else Muted.copy(alpha = 0.45f),
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(22.dp),
         )
     }
 }
@@ -664,7 +879,7 @@ private fun DisplaySheet(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "تختفي أدوات التحكم تلقائيًا بعد فترة من عدم اللمس لتبقى الصفحة وحدها. اضغط على الصفحة لإظهارها. عند التكبير فوق ١٠٠٪ يمكنك سحب الصفحة للتنقل داخلها.",
+                text = "تختفي أدوات التحكم تلقائيًا بعد فترة من عدم اللمس لتبقى الصفحة وحدها. أثناء الصلاة يمكنك تقليب الصفحة بأقل حركة: المس الحافة اليسرى للصفحة التالية أو اليمنى للسابقة، أو اضغط زرّي الصوت في الهاتف (الأسفل للتالية والأعلى للسابقة) — دون أن تظهر الأدوات. اضغط وسط الصفحة لإظهار الأدوات أو إخفائها. عند التكبير فوق ١٠٠٪ يمكنك سحب الصفحة للتنقل داخلها، واضغط «ملاءمة» للعودة إلى تقليب الصفحات.",
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted,
                 lineHeight = 18.sp,

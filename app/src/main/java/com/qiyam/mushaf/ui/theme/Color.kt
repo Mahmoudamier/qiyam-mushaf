@@ -21,7 +21,17 @@ val GoldDeep = Color(0xFF9B7738)
 val GoldSoft = Color(0xFFF3E7CC)
 val ErrorRed = Color(0xFFB3261E)
 val ReaderBackground = Color(0xFFF3EFE4)
-val PageInk = Color(0xFF1B1B18)
+val PageInk = Color(0xFF000000)
 
 /** Green of the mushaf page itself: surah frames, arabesque ornaments and ayah markers. */
-val MushafGreen = Color(0xFF0C7A54)
+val MushafGreen = Color(0xFF007850)
+
+/** Grey of the page's marginal notes: the top meta row and the folio. */
+val PageMuted = Color(0xFF707070)
+
+/** Paper of the mushaf page: a soft horizontal shading, brighter in the middle and warmer at the edges. */
+val PagePaper = Color(0xFFF7F3EA)
+val PagePaperCenter = Color(0xFFFEFDF9)
+val PagePaperMid = Color(0xFFFBF9F3)
+val PagePaperSoft = Color(0xFFF2ECDF)
+val PagePaperEdge = Color(0xFFF1EBDF)
