@@ -113,8 +113,6 @@ class QiyamViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAutoSave(value: Boolean) = viewModelScope.launch(Dispatchers.IO) { store.setAutoSave(value) }
-    fun setPageZoom(value: Float) = viewModelScope.launch(Dispatchers.IO) { store.setPageZoom(value) }
-    fun setBrightness(value: Float) = viewModelScope.launch(Dispatchers.IO) { store.setBrightness(value) }
     fun setKeepScreenOn(value: Boolean) = viewModelScope.launch(Dispatchers.IO) { store.setKeepScreenOn(value) }
     fun setNavMode(value: NavMode) = viewModelScope.launch(Dispatchers.IO) { store.setNavMode(value) }
 

@@ -343,7 +343,7 @@ private fun DrawScope.drawMarginalia(
         color = PageMuted.toArgb()
         textAlign = Paint.Align.LEFT
     }
-    val rightText = "الجزء ${ArabicText.digits(page.juz)}"
+    val rightText = "الجزء ${ArabicText.digits(page.juz)} • الحزب ${ArabicText.digits(page.hizb)}"
     val leftText = page.surahName
     val metaH = pageW * MushafGeometry.META_INK
 

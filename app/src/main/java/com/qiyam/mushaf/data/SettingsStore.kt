@@ -28,8 +28,6 @@ enum class NavMode(val key: String, val label: String) {
 
 data class AppSettings(
     val autoSave: Boolean = true,
-    val pageZoom: Float = 1.0f,
-    val brightness: Float = 1.0f,
     val keepScreenOn: Boolean = true,
     val navMode: NavMode = NavMode.BOTH,
 )
@@ -53,8 +51,6 @@ data class SessionInfo(
 
 object PrefsKeys {
     val autoSave = booleanPreferencesKey("auto_save")
-    val pageZoom = floatPreferencesKey("page_zoom")
-    val brightness = floatPreferencesKey("brightness")
     val keepScreenOn = booleanPreferencesKey("keep_screen_on")
     val navMode = stringPreferencesKey("nav_mode")
 
@@ -78,8 +74,6 @@ class SettingsStore(context: Context) {
     val settings: Flow<AppSettings> = data.map { p ->
         AppSettings(
             autoSave = p[PrefsKeys.autoSave] ?: true,
-            pageZoom = (p[PrefsKeys.pageZoom] ?: 1.0f).coerceIn(MIN_ZOOM, MAX_ZOOM),
-            brightness = (p[PrefsKeys.brightness] ?: 1.0f).coerceIn(MIN_BRIGHTNESS, 1.0f),
             keepScreenOn = p[PrefsKeys.keepScreenOn] ?: true,
             navMode = NavMode.fromKey(p[PrefsKeys.navMode]),
         )
@@ -138,20 +132,10 @@ class SettingsStore(context: Context) {
     }
 
     suspend fun setAutoSave(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.autoSave] = value }
-    suspend fun setPageZoom(value: Float) = appContext.qiyamDataStore.edit {
-        it[PrefsKeys.pageZoom] = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
-    }
-    suspend fun setBrightness(value: Float) = appContext.qiyamDataStore.edit {
-        it[PrefsKeys.brightness] = value.coerceIn(MIN_BRIGHTNESS, 1.0f)
-    }
     suspend fun setKeepScreenOn(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.keepScreenOn] = value }
     suspend fun setNavMode(value: NavMode) = appContext.qiyamDataStore.edit { it[PrefsKeys.navMode] = value.key }
 
     companion object {
-        const val MIN_ZOOM = 0.85f
-        const val MAX_ZOOM = 1.35f
-        const val MIN_BRIGHTNESS = 0.25f
-
         fun parsePages(raw: String?): Set<Int> =
             raw?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 1..604 }?.toSet() ?: emptySet()
     }

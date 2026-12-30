@@ -176,7 +176,9 @@ private fun Modifier.pageTurnGesture(
     pagerState: PagerState,
     scope: CoroutineScope,
     total: Int,
-): Modifier = this.pointerInput(enabled, total) {
+    firstIndex: Int = 0,
+    lastIndex: Int = total - 1,
+): Modifier = this.pointerInput(enabled, total, firstIndex, lastIndex) {
     if (!enabled) return@pointerInput
     val tracker = VelocityTracker()
     val flickVelocity = FLIP_VELOCITY_DP.dp.toPx()
@@ -189,7 +191,7 @@ private fun Modifier.pageTurnGesture(
         snapJob?.cancel()
         snapJob = scope.launch {
             pagerState.animateScrollToPage(
-                page = target.coerceIn(0, total - 1),
+                page = target.coerceIn(firstIndex, lastIndex),
                 animationSpec = tween(durationMillis = duration, easing = FastOutSlowInEasing),
             )
         }
@@ -210,15 +212,16 @@ private fun Modifier.pageTurnGesture(
             // counts — dragAmount alone starts only after the touch slop has been consumed.
             totalDx = change.position.x - startX
             tracker.addPosition(change.uptimeMillis, change.position)
-            // The mushaf runs right-to-left: dragging the page to the left (negative dx) brings the
-            // next page in, which is a positive scroll delta for the pager.
-            pagerState.dispatchRawDelta(-dragAmount)
+            // Like turning a physical Arabic book, the page is flipped rightwards to move
+            // forward: a rightward drag sends a positive delta towards the next page, and the
+            // page follows the finger in the same direction.
+            pagerState.dispatchRawDelta(dragAmount)
         },
         onDragEnd = {
             val vx = tracker.calculateVelocity().x
             val threshold = size.width * FLIP_FRACTION
-            val toNext = totalDx <= -threshold || vx <= -flickVelocity
-            val toPrev = totalDx >= threshold || vx >= flickVelocity
+            val toNext = totalDx >= threshold || vx >= flickVelocity
+            val toPrev = totalDx <= -threshold || vx <= -flickVelocity
             val target = when {
                 toNext && !toPrev -> startPage + 1
                 toPrev && !toNext -> startPage - 1
@@ -243,6 +246,7 @@ fun ReaderScreen(
     viewModel: QiyamViewModel,
     startPage: Int,
     onBack: () -> Unit,
+    endPage: Int = 0,
 ) {
     val quran by viewModel.quran.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -274,6 +278,14 @@ fun ReaderScreen(
     val window = activity?.window
     val total = data.pages.size
     val initialPage = startPage.coerceIn(1, total)
+    // A hizb session stays inside its own pages: it starts at the hizb's first page and ends at
+    // its last page instead of continuing into the next hizb.
+    val bounded = endPage in initialPage..total
+    val sessionStart = initialPage
+    val sessionEnd = if (bounded) endPage else total
+    val firstIndex = if (bounded) sessionStart - 1 else 0
+    val lastIndex = sessionEnd - 1
+    val sessionCount = sessionEnd - sessionStart + 1
     val pagerState = rememberPagerState(initialPage = initialPage - 1, pageCount = { total })
     val scope = rememberCoroutineScope()
 
@@ -282,15 +294,16 @@ fun ReaderScreen(
     var showDisplaySheet by remember { mutableStateOf(false) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var showCompletion by remember { mutableStateOf(false) }
     val sheetOpen = showDisplaySheet || showBookmarkSheet || showJumpDialog
 
     val currentIndex = pagerState.currentPage.coerceIn(0, total - 1)
     val currentPage = data.page(currentIndex + 1)
     val pageBookmarks = remember(bookmarks, currentPage.n) { bookmarks.filter { it.page == currentPage.n } }
-    val zoom = settings.pageZoom
-    val swipeEnabled = settings.navMode != NavMode.BUTTONS && zoom <= 1.001f
+    // The page is always shown at 100%: its size suits the eye and needs no control.
+    val swipeEnabled = settings.navMode != NavMode.BUTTONS
     // Edge taps and the volume keys turn the page with the least possible movement while praying;
-    // they follow the same availability as swiping (off in buttons-only mode and when zoomed in).
+    // they follow the same availability as swiping (off in buttons-only mode).
     val edgeTapEnabled = swipeEnabled
     val sheetOpenNow by rememberUpdatedState(sheetOpen)
     val edgeTapNow by rememberUpdatedState(edgeTapEnabled)
@@ -325,6 +338,14 @@ fun ReaderScreen(
         }
     }
 
+    // ---- The "hizb completed" note fades away on its own ----
+    LaunchedEffect(showCompletion) {
+        if (showCompletion) {
+            delay(3500)
+            showCompletion = false
+        }
+    }
+
     // ---- Immersive system bars while controls are hidden ----
     DisposableEffect(window, view, controlsVisible) {
         if (window != null) {
@@ -351,15 +372,8 @@ fun ReaderScreen(
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    // ---- In-app brightness ----
-    DisposableEffect(window, settings.brightness) {
-        if (window != null) {
-            val attrs = window.attributes
-            attrs.screenBrightness = settings.brightness.coerceIn(0.01f, 1f)
-            window.attributes = attrs
-        }
-        onDispose { }
-    }
+    // Brightness is the phone's own: the app never overrides it (only the reset on exit below
+    // clears any override a previous version may have left).
 
     // ---- Dark system icons on the light paper page; restore window settings on exit ----
     DisposableEffect(window, view) {
@@ -380,7 +394,7 @@ fun ReaderScreen(
     }
 
     fun goTo(index: Int) {
-        val target = index.coerceIn(0, total - 1)
+        val target = index.coerceIn(firstIndex, lastIndex)
         wake()
         scope.launch { pagerState.animateScrollToPage(target) }
     }
@@ -393,7 +407,10 @@ fun ReaderScreen(
     fun turnPageSilently(delta: Int): Boolean {
         if (pagerState.isScrollInProgress) return false
         val target = pagerState.currentPage + delta
-        if (target !in 0 until total) return false
+        if (target !in firstIndex..lastIndex) {
+            if (bounded && delta > 0 && pagerState.currentPage == lastIndex) showCompletion = true
+            return false
+        }
         if (controlsVisible) tick++
         scope.launch {
             pagerState.animateScrollToPage(
@@ -438,7 +455,14 @@ fun ReaderScreen(
                     }
                 })
             }
-            .pageTurnGesture(enabled = swipeEnabled, pagerState = pagerState, scope = scope, total = total),
+            .pageTurnGesture(
+                enabled = swipeEnabled,
+                pagerState = pagerState,
+                scope = scope,
+                total = total,
+                firstIndex = firstIndex,
+                lastIndex = lastIndex,
+            ),
     ) {
         // The mushaf page itself is the whole screen: paper edge to edge, behind the system bars.
         // The pager is driven by pageTurnGesture below, which turns the page on a short, light
@@ -453,8 +477,31 @@ fun ReaderScreen(
             PagePane(
                 page = data.page(index + 1),
                 quran = data,
-                zoom = zoom,
             )
+        }
+
+        // ---------------- Hizb completed note (bounded sessions only) ----------------
+        AnimatedVisibility(
+            visible = showCompletion,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(250)),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = safeBottom + 92.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .shadow(10.dp, RoundedCornerShape(50), ambientColor = Forest.copy(alpha = 0.18f), spotColor = Forest.copy(alpha = 0.22f))
+                    .clip(RoundedCornerShape(50))
+                    .background(Forest)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = "أتممتَ الحزب ${ArabicText.digits(currentPage.hizb)} — تقبّل الله منك",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Paper,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
         }
 
         // ---------------- Edge hints: shown only with the controls, to teach the edge taps ----------------
@@ -464,15 +511,15 @@ fun ReaderScreen(
             exit = fadeOut(tween(200)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // RTL: the previous page lives on the right (start), the next page on the left (end).
+            // Like turning a physical Arabic book rightwards: the right edge brings the next page.
             EdgeHint(
-                icon = Icons.Rounded.ChevronRight,
-                contentDescription = "الصفحة السابقة — المس الحافة اليمنى",
+                icon = Icons.Rounded.ChevronLeft,
+                contentDescription = "الصفحة التالية — المس الحافة اليمنى",
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
             )
             EdgeHint(
-                icon = Icons.Rounded.ChevronLeft,
-                contentDescription = "الصفحة التالية — المس الحافة اليسرى",
+                icon = Icons.Rounded.ChevronRight,
+                contentDescription = "الصفحة السابقة — المس الحافة اليسرى",
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
             )
         }
@@ -509,7 +556,7 @@ fun ReaderScreen(
                 Spacer(Modifier.width(8.dp))
                 FloatingCircleButton(
                     icon = Icons.Rounded.Tune,
-                    contentDescription = "العرض والسطوع",
+                    contentDescription = "إعدادات القراءة",
                     onClick = {
                         wake()
                         showDisplaySheet = true
@@ -545,7 +592,7 @@ fun ReaderScreen(
                     BigNavButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "الصفحة السابقة",
-                        enabled = currentIndex > 0,
+                        enabled = currentIndex > firstIndex,
                         onClick = { goTo(currentIndex - 1) },
                     )
                 }
@@ -567,27 +614,14 @@ fun ReaderScreen(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                         )
-                        if (zoom > 1.001f) {
-                            Spacer(Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(GoldSoft)
-                                    .clickable { viewModel.setPageZoom(1f) }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    text = "ملاءمة ١٠٠٪",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = GoldDeep,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "الجزء ${ArabicText.digits(currentPage.juz)} • الحزب ${ArabicText.digits(currentPage.hizb)} • الربع ${ArabicText.digits(currentPage.rub)}",
+                        text = if (bounded) {
+                            "الحزب ${ArabicText.digits(currentPage.hizb)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الحزب"
+                        } else {
+                            "الجزء ${ArabicText.digits(currentPage.juz)} • الحزب ${ArabicText.digits(currentPage.hizb)} • الربع ${ArabicText.digits(currentPage.rub)}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = Muted,
                         maxLines = 1,
@@ -602,7 +636,13 @@ fun ReaderScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth((currentIndex + 1f) / total)
+                                .fillMaxWidth(
+                                    if (bounded) {
+                                        (currentPage.n - sessionStart + 1f) / sessionCount
+                                    } else {
+                                        (currentIndex + 1f) / total
+                                    },
+                                )
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(Gold),
@@ -613,7 +653,7 @@ fun ReaderScreen(
                     BigNavButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = "الصفحة التالية",
-                        enabled = currentIndex < total - 1,
+                        enabled = currentIndex < lastIndex,
                         onClick = { goTo(currentIndex + 1) },
                     )
                 }
@@ -624,8 +664,6 @@ fun ReaderScreen(
     if (showDisplaySheet) {
         DisplaySheet(
             settings = settings,
-            onZoom = viewModel::setPageZoom,
-            onBrightness = viewModel::setBrightness,
             onKeepScreenOn = viewModel::setKeepScreenOn,
             onDismiss = {
                 showDisplaySheet = false
@@ -665,50 +703,10 @@ fun ReaderScreen(
 }
 
 @Composable
-private fun PagePane(page: MushafPage, quran: QuranData, zoom: Float) {
-    if (zoom in 0.999f..1.001f) {
-        // At 100 % the page is exactly the viewport: no scrollable is attached, so nothing competes
-        // with the pager for a horizontal drag — every swipe turns the page immediately.
-        MushafPageSheet(page = page, quran = quran, modifier = Modifier.fillMaxSize())
-        return
-    }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(PagePaperEdge)) {
-        val contentW = maxWidth * zoom
-        val contentH = maxHeight * zoom
-        if (zoom < 0.999f) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                MushafPageSheet(
-                    page = page,
-                    quran = quran,
-                    modifier = Modifier.size(contentW, contentH),
-                )
-            }
-        } else {
-            val vScroll = rememberScrollState()
-            val hScroll = rememberScrollState()
-
-            // When the zoom changes, keep the middle of the page in view instead of jumping to a corner.
-            LaunchedEffect(zoom) {
-                withFrameNanos { }
-                vScroll.scrollTo(vScroll.maxValue / 2)
-                hScroll.scrollTo(hScroll.maxValue / 2)
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(vScroll)
-                    .horizontalScroll(hScroll),
-                contentAlignment = Alignment.Center,
-            ) {
-                MushafPageSheet(
-                    page = page,
-                    quran = quran,
-                    modifier = Modifier.size(contentW, contentH),
-                )
-            }
-        }
-    }
+private fun PagePane(page: MushafPage, quran: QuranData) {
+    // The page is always exactly the viewport at 100%: no scrollable is attached, so nothing
+    // competes with the pager for a horizontal drag — every swipe turns the page immediately.
+    MushafPageSheet(page = page, quran = quran, modifier = Modifier.fillMaxSize())
 }
 
 /** A quiet chevron on a page edge, hinting that tapping there turns the page. Purely visual: it consumes no touches. */
@@ -792,8 +790,6 @@ private fun BigNavButton(
 @Composable
 private fun DisplaySheet(
     settings: com.qiyam.mushaf.data.AppSettings,
-    onZoom: (Float) -> Unit,
-    onBrightness: (Float) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -813,7 +809,7 @@ private fun DisplaySheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("العرض والسطوع", style = MaterialTheme.typography.titleLarge, color = Ink)
+                    Text("القراءة", style = MaterialTheme.typography.titleLarge, color = Ink)
                     Spacer(Modifier.height(2.dp))
                     Text("اضبط القراءة كما يريحك", style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
@@ -826,24 +822,6 @@ private fun DisplaySheet(
                 )
             }
             Spacer(Modifier.height(18.dp))
-            SheetSlider(
-                title = "حجم الصفحة",
-                value = settings.pageZoom,
-                range = 0.85f..1.35f,
-                onChange = onZoom,
-                onReset = { onZoom(1f) },
-                showReset = kotlin.math.abs(settings.pageZoom - 1f) > 0.005f,
-            )
-            Spacer(Modifier.height(8.dp))
-            SheetSlider(
-                title = "سطوع الشاشة",
-                value = settings.brightness,
-                range = 0.25f..1f,
-                onChange = onBrightness,
-                startIcon = Icons.Rounded.BrightnessLow,
-                endIcon = Icons.Rounded.BrightnessHigh,
-            )
-            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -879,78 +857,11 @@ private fun DisplaySheet(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "تختفي أدوات التحكم تلقائيًا بعد فترة من عدم اللمس لتبقى الصفحة وحدها. أثناء الصلاة يمكنك تقليب الصفحة بأقل حركة: المس الحافة اليسرى للصفحة التالية أو اليمنى للسابقة، أو اضغط زرّي الصوت في الهاتف (الأسفل للتالية والأعلى للسابقة) — دون أن تظهر الأدوات. اضغط وسط الصفحة لإظهار الأدوات أو إخفائها. عند التكبير فوق ١٠٠٪ يمكنك سحب الصفحة للتنقل داخلها، واضغط «ملاءمة» للعودة إلى تقليب الصفحات.",
+                text = "تختفي أدوات التحكم تلقائيًا بعد فترة من عدم اللمس لتبقى الصفحة وحدها. أثناء الصلاة يمكنك تقليب الصفحة بأقل حركة: المس الحافة اليمنى للصفحة التالية أو اليسرى للسابقة، أو اسحب يمينًا للصفحة التالية ويسارًا للسابقة كتقليب الكتاب، أو اضغط زرّي الصوت في الهاتف (الأسفل للتالية والأعلى للسابقة) — دون أن تظهر الأدوات. اضغط وسط الصفحة لإظهار الأدوات أو إخفائها. حجم الصفحة ثابت ١٠٠٪ وسطوع الشاشة هو سطوع هاتفك نفسه.",
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted,
                 lineHeight = 18.sp,
             )
-        }
-    }
-}
-
-@Composable
-private fun SheetSlider(
-    title: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit,
-    onReset: (() -> Unit)? = null,
-    showReset: Boolean = false,
-    startIcon: ImageVector? = null,
-    endIcon: ImageVector? = null,
-) {
-    var draft by remember(value) { mutableStateOf(value) }
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Ink, modifier = Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Sage)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = ArabicText.percent(draft),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Forest,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            if (showReset && onReset != null) {
-                Spacer(Modifier.width(6.dp))
-                TextButton(
-                    onClick = onReset,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                ) {
-                    Text("ملاءمة", style = MaterialTheme.typography.labelMedium, color = GoldDeep, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (startIcon != null) {
-                Icon(startIcon, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-            }
-            Slider(
-                value = draft,
-                onValueChange = {
-                    draft = it
-                    onChange(it)
-                },
-                valueRange = range,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = Forest,
-                    activeTrackColor = Forest,
-                    inactiveTrackColor = SageDeep,
-                    activeTickColor = Color.Transparent,
-                    inactiveTickColor = Color.Transparent,
-                ),
-            )
-            if (endIcon != null) {
-                Spacer(Modifier.width(6.dp))
-                Icon(endIcon, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
-            }
         }
     }
 }

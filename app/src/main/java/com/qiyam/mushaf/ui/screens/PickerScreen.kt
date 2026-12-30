@@ -86,6 +86,7 @@ private data class PickItem(
     val subtitle: String,
     val page: Int,
     val gold: Boolean,
+    val endPage: Int = 0,
 )
 
 private val pickerTabs = listOf(
@@ -110,7 +111,7 @@ fun PickerScreen(
     viewModel: QiyamViewModel,
     initialTab: String,
     onBack: () -> Unit,
-    onOpenPage: (Int) -> Unit,
+    onOpenPage: (Int, Int) -> Unit,
 ) {
     val quran by viewModel.quran.collectAsStateWithLifecycle()
     val data = quran ?: run {
@@ -149,7 +150,7 @@ fun PickerScreen(
         Spacer(Modifier.height(6.dp))
 
         if (selected == "page") {
-            PageJumpContent(total = data.meta.pages, onOpenPage = onOpenPage)
+            PageJumpContent(total = data.meta.pages, onOpenPage = { page -> onOpenPage(page, 0) })
         } else {
             val items = remember(selected, data) { buildItems(selected, data) }
             LazyColumn(
@@ -167,7 +168,7 @@ fun PickerScreen(
                     )
                 }
                 itemsIndexed(items, key = { _, item -> item.key }) { _, item ->
-                    PickRow(item = item, onClick = { onOpenPage(item.page) })
+                    PickRow(item = item, onClick = { onOpenPage(item.page, item.endPage) })
                 }
             }
         }
@@ -177,7 +178,7 @@ fun PickerScreen(
 private fun hintFor(tab: String, count: Int): String = when (tab) {
     "surah" -> "السور مرتبة حسب ترتيب المصحف — اضغط على السورة لبدء القراءة من أولها."
     "juz" -> "الأجزاء الثلاثون — اضغط على الجزء للانتقال إلى بدايته."
-    "hizb" -> "الأحزاب الستون — اضغط على الحزب للانتقال إلى بدايته."
+    "hizb" -> "الأحزاب الستون — اضغط على الحزب لقراءته كاملًا من بدايته إلى نهايته، دون أن يكمل بعده."
     else -> "أرباع الأحزاب الـ٢٤٠ — اضغط على الربع للانتقال إلى بدايته."
 }
 
@@ -204,14 +205,17 @@ private fun buildItems(tab: String, data: QuranData): List<PickItem> = when (tab
         )
     }
 
-    "hizb" -> data.hizb.map { h ->
+    "hizb" -> data.hizb.mapIndexed { index, h ->
+        val endPage = if (index < data.hizb.lastIndex) data.hizb[index + 1].page - 1 else data.pages.size
+        val count = endPage - h.page + 1
         PickItem(
             key = "h${h.n}",
             badge = ArabicText.digits(h.n),
             title = "الحزب ${ArabicText.digits(h.n)}",
-            subtitle = "${h.surahName} • الآية ${ArabicText.digits(h.ayah)} • الجزء ${ArabicText.digits(h.juz)}",
+            subtitle = "${h.surahName} • الآية ${ArabicText.digits(h.ayah)} • الجزء ${ArabicText.digits(h.juz)} • ${ArabicText.digits(count)} ${if (count == 1) "صفحة" else "صفحات"}",
             page = h.page,
             gold = true,
+            endPage = endPage,
         )
     }
 

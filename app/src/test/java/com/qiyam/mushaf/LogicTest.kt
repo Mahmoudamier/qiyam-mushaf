@@ -78,14 +78,14 @@ class LogicTest {
 
     @Test
     fun prayerPageTurnsUseEdgesAndVolumeKeys() {
-        // RTL mushaf: the left edge is the next page, the right edge the previous one.
-        assertEquals(1, PageTurn.forEdgeTap(0f))
-        assertEquals(1, PageTurn.forEdgeTap(0.29f))
+        // Like turning a physical Arabic book: the right edge flips to the next page.
+        assertEquals(-1, PageTurn.forEdgeTap(0f))
+        assertEquals(-1, PageTurn.forEdgeTap(0.29f))
         assertEquals(0, PageTurn.forEdgeTap(0.30f))
         assertEquals(0, PageTurn.forEdgeTap(0.5f))
         assertEquals(0, PageTurn.forEdgeTap(0.70f))
-        assertEquals(-1, PageTurn.forEdgeTap(0.71f))
-        assertEquals(-1, PageTurn.forEdgeTap(1f))
+        assertEquals(1, PageTurn.forEdgeTap(0.71f))
+        assertEquals(1, PageTurn.forEdgeTap(1f))
         // KeyEvent.KEYCODE_VOLUME_DOWN = 25 turns forward; KEYCODE_VOLUME_UP = 24 goes back.
         assertEquals(1, PageTurn.forVolumeKey(25))
         assertEquals(-1, PageTurn.forVolumeKey(24))

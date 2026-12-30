@@ -23,13 +23,13 @@ import kotlinx.coroutines.flow.StateFlow
 
 object Routes {
     const val HOME = "home"
-    const val READER = "reader/{page}"
+    const val READER = "reader/{page}/{end}"
     const val PICKER = "picker/{tab}"
     const val BOOKMARKS = "bookmarks"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
 
-    fun reader(page: Int) = "reader/$page"
+    fun reader(page: Int, end: Int = 0) = "reader/$page/$end"
     fun picker(tab: String) = "picker/$tab"
 }
 
@@ -68,13 +68,18 @@ fun QiyamRoot(
         }
         composable(
             route = Routes.READER,
-            arguments = listOf(navArgument("page") { type = NavType.IntType }),
+            arguments = listOf(
+                navArgument("page") { type = NavType.IntType },
+                navArgument("end") { type = NavType.IntType; defaultValue = 0 },
+            ),
         ) { entry ->
             val page = entry.arguments?.getInt("page") ?: 1
+            val end = entry.arguments?.getInt("end") ?: 0
             ReaderScreen(
                 viewModel = viewModel,
                 startPage = page,
                 onBack = { nav.popBackStack() },
+                endPage = end,
             )
         }
         composable(
@@ -85,7 +90,7 @@ fun QiyamRoot(
                 viewModel = viewModel,
                 initialTab = entry.arguments?.getString("tab") ?: "surah",
                 onBack = { nav.popBackStack() },
-                onOpenPage = { page -> nav.navigate(Routes.reader(page)) { launchSingleTop = true } },
+                onOpenPage = { page, end -> nav.navigate(Routes.reader(page, end)) { launchSingleTop = true } },
             )
         }
         composable(Routes.BOOKMARKS) {

@@ -118,31 +118,6 @@ fun SettingsScreen(
                     }
                 }
             }
-            item(key = "display") {
-                SettingsGroup("العرض والسطوع") {
-                    SettingsCard {
-                        SliderRow(
-                            title = "حجم صفحات المصحف",
-                            subtitle = "كبّر الصفحة أو صغّرها؛ فوق ١٠٠٪ يمكنك سحب الصفحة للتنقل داخلها",
-                            value = settings.pageZoom,
-                            range = 0.85f..1.35f,
-                            onCommit = viewModel::setPageZoom,
-                            onReset = { viewModel.setPageZoom(1f) },
-                            showReset = kotlin.math.abs(settings.pageZoom - 1f) > 0.005f,
-                        )
-                        RowDivider()
-                        SliderRow(
-                            title = "سطوع الشاشة",
-                            subtitle = "يُطبَّق أثناء القراءة داخل المصحف",
-                            value = settings.brightness,
-                            range = 0.25f..1f,
-                            onCommit = viewModel::setBrightness,
-                            startIcon = Icons.Rounded.BrightnessLow,
-                            endIcon = Icons.Rounded.BrightnessHigh,
-                        )
-                    }
-                }
-            }
             item(key = "night") {
                 SettingsGroup("القراءة أثناء القيام") {
                     SettingsCard {
@@ -279,79 +254,6 @@ private fun NavModeSelector(selected: NavMode, onSelect: (NavMode) -> Unit) {
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SliderRow(
-    title: String,
-    subtitle: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onCommit: (Float) -> Unit,
-    onReset: (() -> Unit)? = null,
-    showReset: Boolean = false,
-    startIcon: ImageVector? = null,
-    endIcon: ImageVector? = null,
-) {
-    var draft by remember(value) { mutableStateOf(value) }
-
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = Ink)
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Sage)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = ArabicText.percent(draft),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Forest,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (startIcon != null) {
-                Icon(startIcon, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-            }
-            Slider(
-                value = draft,
-                onValueChange = { draft = it },
-                onValueChangeFinished = { onCommit(draft) },
-                valueRange = range,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = Forest,
-                    activeTrackColor = Forest,
-                    inactiveTrackColor = SageDeep,
-                    activeTickColor = Color.Transparent,
-                    inactiveTickColor = Color.Transparent,
-                ),
-            )
-            if (endIcon != null) {
-                Spacer(Modifier.width(6.dp))
-                Icon(endIcon, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
-            }
-            if (showReset && onReset != null) {
-                Spacer(Modifier.width(4.dp))
-                TextButton(
-                    onClick = onReset,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                ) {
-                    Text("ملاءمة", style = MaterialTheme.typography.labelMedium, color = GoldDeep, fontWeight = FontWeight.Bold)
-                }
             }
         }
     }
