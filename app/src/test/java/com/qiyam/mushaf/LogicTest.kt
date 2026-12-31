@@ -1,17 +1,21 @@
 package com.qiyam.mushaf
 
+import com.qiyam.mushaf.alarm.QiyamAlarmScheduler
 import com.qiyam.mushaf.data.NavMode
 import com.qiyam.mushaf.data.QuranParser
+import com.qiyam.mushaf.data.ReadingMode
 import com.qiyam.mushaf.data.SessionInfo
 import com.qiyam.mushaf.data.SettingsStore
 import com.qiyam.mushaf.ui.SessionStats
 import com.qiyam.mushaf.util.ArabicText
 import com.qiyam.mushaf.util.PageTurn
+import com.qiyam.mushaf.util.UpdateChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.time.LocalDateTime
 
 class LogicTest {
     private val quran by lazy {
@@ -74,6 +78,55 @@ class LogicTest {
         assertEquals(SessionStats(), SessionStats.from(quran, SessionInfo(epochDay = today - 1, pages = setOf(1, 2)), today))
         assertEquals(SessionStats(), SessionStats.from(quran, SessionInfo(epochDay = today, pages = setOf(0, 605)), today))
         assertEquals(SessionStats(), SessionStats.from(null, SessionInfo(epochDay = today, pages = setOf(1)), today))
+    }
+
+    @Test
+    fun hizbRangesCoverTheMushafExactly() {
+        // Start pages of the 60 hizbs in the printed Madinah mushaf, in order.
+        val expectedStarts = listOf(
+            1, 11, 22, 32, 42, 51, 62, 72, 82, 92, 102, 112, 121, 132, 142, 151,
+            162, 173, 182, 192, 201, 212, 222, 231, 242, 252, 262, 272, 282, 292,
+            302, 312, 322, 332, 342, 352, 362, 371, 382, 392, 402, 413, 422, 431, 442,
+            451, 462, 472, 482, 491, 502, 513, 522, 531, 542, 553, 562, 572, 582, 591,
+        )
+        assertEquals(60, quran.hizb.size)
+        assertEquals(expectedStarts, quran.hizb.map { it.page })
+        // Each hizb runs from its start page up to (but excluding) the next hizb's start;
+        // the last one runs to page 604. Counts are 9, 10, 11 ... and sum to 604.
+        var covered = 0
+        quran.hizb.forEachIndexed { index, h ->
+            val nextStart = if (index < quran.hizb.lastIndex) quran.hizb[index + 1].page else 605
+            val count = nextStart - h.page
+            assertTrue("hizb ${h.n} count $count", count in 9..14)
+            covered += count
+        }
+        assertEquals(604, covered)
+        assertEquals(10, 11 - quran.hizb[0].page)
+        assertEquals(14, 605 - quran.hizb[59].page)
+    }
+
+    @Test
+    fun alarmNextOccurrenceRollsToTomorrow() {
+        val before = LocalDateTime.of(2026, 12, 30, 2, 0)
+        assertEquals(LocalDateTime.of(2026, 12, 30, 3, 30), QiyamAlarmScheduler.nextOccurrence(3, 30, before))
+        val after = LocalDateTime.of(2026, 12, 30, 4, 0)
+        assertEquals(LocalDateTime.of(2026, 12, 31, 3, 30), QiyamAlarmScheduler.nextOccurrence(3, 30, after))
+        val exactly = LocalDateTime.of(2026, 12, 30, 3, 30)
+        assertEquals(LocalDateTime.of(2026, 12, 31, 3, 30), QiyamAlarmScheduler.nextOccurrence(3, 30, exactly))
+        val midnight = LocalDateTime.of(2026, 12, 30, 23, 59)
+        assertEquals(LocalDateTime.of(2026, 12, 31, 0, 0), QiyamAlarmScheduler.nextOccurrence(0, 0, midnight))
+    }
+
+    @Test
+    fun githubVersionsCompareSemantically() {
+        assertTrue(UpdateChecker.isNewer("v1.2.0", "1.1.0"))
+        assertTrue(UpdateChecker.isNewer("1.10.0", "1.9.9"))
+        assertTrue(UpdateChecker.isNewer("2.0.0", "1.99.99"))
+        assertFalse(UpdateChecker.isNewer("v1.1.0", "1.1.0"))
+        assertFalse(UpdateChecker.isNewer("1.0.9", "1.1.0"))
+        assertFalse(UpdateChecker.isNewer("1.2", "1.2.0"))
+        assertEquals(ReadingMode.HORIZONTAL, ReadingMode.fromKey("unknown"))
+        assertEquals(ReadingMode.VERTICAL, ReadingMode.fromKey("vertical"))
     }
 
     @Test

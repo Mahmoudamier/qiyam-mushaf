@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -101,6 +104,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -119,6 +123,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qiyam.mushaf.data.BookmarkEntity
 import com.qiyam.mushaf.data.MushafPage
 import com.qiyam.mushaf.data.NavMode
+import com.qiyam.mushaf.data.ReadingMode
 import com.qiyam.mushaf.data.QuranData
 import com.qiyam.mushaf.ui.QiyamViewModel
 import com.qiyam.mushaf.ui.components.DeleteBookmarkDialog
@@ -287,24 +292,30 @@ fun ReaderScreen(
     val lastIndex = sessionEnd - 1
     val sessionCount = sessionEnd - sessionStart + 1
     val pagerState = rememberPagerState(initialPage = initialPage - 1, pageCount = { total })
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstIndex)
     val scope = rememberCoroutineScope()
 
     var controlsVisible by remember { mutableStateOf(true) }
     var tick by remember { mutableIntStateOf(0) }
-    var showDisplaySheet by remember { mutableStateOf(false) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
     var showCompletion by remember { mutableStateOf(false) }
-    val sheetOpen = showDisplaySheet || showBookmarkSheet || showJumpDialog
+    val sheetOpen = showBookmarkSheet || showJumpDialog
 
-    val currentIndex = pagerState.currentPage.coerceIn(0, total - 1)
+    val verticalMode = settings.readingMode == ReadingMode.VERTICAL
+    val currentIndex = if (verticalMode) {
+        (firstIndex + listState.firstVisibleItemIndex).coerceIn(firstIndex, lastIndex)
+    } else {
+        pagerState.currentPage.coerceIn(0, total - 1)
+    }
     val currentPage = data.page(currentIndex + 1)
     val pageBookmarks = remember(bookmarks, currentPage.n) { bookmarks.filter { it.page == currentPage.n } }
     // The page is always shown at 100%: its size suits the eye and needs no control.
-    val swipeEnabled = settings.navMode != NavMode.BUTTONS
+    val swipeEnabled = settings.navMode != NavMode.BUTTONS && !verticalMode
     // Edge taps and the volume keys turn the page with the least possible movement while praying;
-    // they follow the same availability as swiping (off in buttons-only mode).
-    val edgeTapEnabled = swipeEnabled
+    // they follow the same availability as swiping (off in buttons-only mode), and stay on in the
+    // vertical scroll where there is no horizontal swipe to compete with.
+    val edgeTapEnabled = verticalMode || settings.navMode != NavMode.BUTTONS
     val sheetOpenNow by rememberUpdatedState(sheetOpen)
     val edgeTapNow by rememberUpdatedState(edgeTapEnabled)
 
@@ -316,7 +327,13 @@ fun ReaderScreen(
     // ---- Persist last read + record today's session when a page settles ----
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { index ->
-            viewModel.onPageViewed(index + 1)
+            if (!verticalMode) viewModel.onPageViewed(index + 1)
+        }
+    }
+    LaunchedEffect(listState, verticalMode) {
+        if (!verticalMode) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
+            viewModel.onPageViewed(firstIndex + item + 1)
         }
     }
     // ---- Warm the fonts of neighbouring pages so turning a page is instant ----
@@ -325,6 +342,17 @@ fun ReaderScreen(
             withContext(Dispatchers.IO) {
                 for (p in intArrayOf(index - 1, index, index + 1)) {
                     if (p in 0 until total) PageFonts.page(context, p + 1)
+                }
+            }
+        }
+    }
+    LaunchedEffect(listState, verticalMode, data) {
+        if (!verticalMode) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
+            val index = firstIndex + item
+            withContext(Dispatchers.IO) {
+                for (p in intArrayOf(index - 1, index, index + 1)) {
+                    if (p in firstIndex..lastIndex) PageFonts.page(context, p + 1)
                 }
             }
         }
@@ -346,29 +374,13 @@ fun ReaderScreen(
         }
     }
 
-    // ---- Immersive system bars while controls are hidden ----
-    DisposableEffect(window, view, controlsVisible) {
-        if (window != null) {
-            val controller = WindowCompat.getInsetsController(window, view)
-            if (controlsVisible) {
-                controller.show(WindowInsetsCompat.Type.systemBars())
-            } else {
-                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-        onDispose { }
-    }
+    // System bars stay visible at all times: hiding them popped up Android's white
+    // "viewing full screen" hint on taps, which flashed over the mushaf while praying.
+    // The page still draws edge-to-edge behind the transparent bars.
 
-    // ---- Keep screen on ----
-    DisposableEffect(window, settings.keepScreenOn) {
-        if (window != null) {
-            if (settings.keepScreenOn) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
+    // ---- The screen simply stays on while the mushaf is open ----
+    DisposableEffect(window) {
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
@@ -396,7 +408,10 @@ fun ReaderScreen(
     fun goTo(index: Int) {
         val target = index.coerceIn(firstIndex, lastIndex)
         wake()
-        scope.launch { pagerState.animateScrollToPage(target) }
+        scope.launch {
+            if (verticalMode) listState.animateScrollToItem(target - firstIndex)
+            else pagerState.animateScrollToPage(target)
+        }
     }
 
     /**
@@ -405,18 +420,27 @@ fun ReaderScreen(
      * answers with a soft haptic tick so the turn is felt without looking away from the mushaf.
      */
     fun turnPageSilently(delta: Int): Boolean {
-        if (pagerState.isScrollInProgress) return false
-        val target = pagerState.currentPage + delta
+        val from = if (verticalMode) {
+            (firstIndex + listState.firstVisibleItemIndex).coerceIn(firstIndex, lastIndex)
+        } else {
+            pagerState.currentPage
+        }
+        if (!verticalMode && pagerState.isScrollInProgress) return false
+        val target = from + delta
         if (target !in firstIndex..lastIndex) {
-            if (bounded && delta > 0 && pagerState.currentPage == lastIndex) showCompletion = true
+            if (bounded && delta > 0 && from == lastIndex) showCompletion = true
             return false
         }
         if (controlsVisible) tick++
         scope.launch {
-            pagerState.animateScrollToPage(
-                page = target,
-                animationSpec = tween(durationMillis = SNAP_MS, easing = FastOutSlowInEasing),
-            )
+            if (verticalMode) {
+                listState.animateScrollToItem(target - firstIndex)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = target,
+                    animationSpec = tween(durationMillis = SNAP_MS, easing = FastOutSlowInEasing),
+                )
+            }
         }
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         return true
@@ -465,19 +489,31 @@ fun ReaderScreen(
             ),
     ) {
         // The mushaf page itself is the whole screen: paper edge to edge, behind the system bars.
-        // The pager is driven by pageTurnGesture below, which turns the page on a short, light
-        // swipe (12 % of the width or a quick flick) instead of asking for half the screen.
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = false,
-            beyondViewportPageCount = 1,
-            key = { it },
-        ) { index ->
-            PagePane(
-                page = data.page(index + 1),
-                quran = data,
-            )
+        // Horizontal (default): the pager is driven by pageTurnGesture, which turns the page on a
+        // short, light swipe. Vertical: the pages form one continuous scroll, top to bottom.
+        if (verticalMode) {
+            val viewportHeight = LocalConfiguration.current.screenHeightDp.dp
+            val sessionPages = remember(sessionStart, sessionEnd) { (sessionStart..sessionEnd).toList() }
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                items(sessionPages, key = { it }) { pageNumber ->
+                    Box(modifier = Modifier.fillMaxWidth().height(viewportHeight)) {
+                        PagePane(page = data.page(pageNumber), quran = data)
+                    }
+                }
+            }
+        } else {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = false,
+                beyondViewportPageCount = 1,
+                key = { it },
+            ) { index ->
+                PagePane(
+                    page = data.page(index + 1),
+                    quran = data,
+                )
+            }
         }
 
         // ---------------- Hizb completed note (bounded sessions only) ----------------
@@ -551,15 +587,6 @@ fun ReaderScreen(
                     onClick = {
                         wake()
                         showBookmarkSheet = true
-                    },
-                )
-                Spacer(Modifier.width(8.dp))
-                FloatingCircleButton(
-                    icon = Icons.Rounded.Tune,
-                    contentDescription = "إعدادات القراءة",
-                    onClick = {
-                        wake()
-                        showDisplaySheet = true
                     },
                 )
             }
@@ -661,17 +688,6 @@ fun ReaderScreen(
         }
     }
 
-    if (showDisplaySheet) {
-        DisplaySheet(
-            settings = settings,
-            onKeepScreenOn = viewModel::setKeepScreenOn,
-            onDismiss = {
-                showDisplaySheet = false
-                tick++
-            },
-        )
-    }
-
     if (showBookmarkSheet) {
         BookmarkSheet(
             page = currentPage,
@@ -735,7 +751,7 @@ private fun FloatingCircleButton(
     contentDescription: String,
     onClick: () -> Unit,
     tint: Color = Forest,
-    size: Dp = 46.dp,
+    size: Dp = 48.dp,
 ) {
     Box(
         modifier = Modifier
@@ -770,7 +786,7 @@ private fun BigNavButton(
 ) {
     Box(
         modifier = Modifier
-            .size(46.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(if (enabled) Sage else SageLight)
             .border(1.dp, if (enabled) SageDeep else Line, CircleShape)
@@ -783,86 +799,6 @@ private fun BigNavButton(
             tint = if (enabled) Forest else Muted.copy(alpha = 0.45f),
             modifier = Modifier.size(22.dp),
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DisplaySheet(
-    settings: com.qiyam.mushaf.data.AppSettings,
-    onKeepScreenOn: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Paper,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Line) },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 22.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("القراءة", style = MaterialTheme.typography.titleLarge, color = Ink)
-                    Spacer(Modifier.height(2.dp))
-                    Text("اضبط القراءة كما يريحك", style = MaterialTheme.typography.bodySmall, color = Muted)
-                }
-                RoundIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = "إغلاق",
-                    onClick = onDismiss,
-                    container = SageLight,
-                    tint = InkSoft,
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(SageLight)
-                    .clickable { onKeepScreenOn(!settings.keepScreenOn) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier.size(38.dp).clip(CircleShape).background(Sage),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.NightsStay, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("إبقاء الشاشة مضاءة", style = MaterialTheme.typography.titleSmall, color = Ink)
-                    Text("لا تنطفئ الشاشة أثناء القراءة", style = MaterialTheme.typography.bodySmall, color = Muted)
-                }
-                Switch(
-                    checked = settings.keepScreenOn,
-                    onCheckedChange = onKeepScreenOn,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Paper,
-                        checkedTrackColor = Forest,
-                        checkedBorderColor = Forest,
-                        uncheckedThumbColor = Paper,
-                        uncheckedTrackColor = SageDeep,
-                        uncheckedBorderColor = SageDeep,
-                    ),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "تختفي أدوات التحكم تلقائيًا بعد فترة من عدم اللمس لتبقى الصفحة وحدها. أثناء الصلاة يمكنك تقليب الصفحة بأقل حركة: المس الحافة اليمنى للصفحة التالية أو اليسرى للسابقة، أو اسحب يمينًا للصفحة التالية ويسارًا للسابقة كتقليب الكتاب، أو اضغط زرّي الصوت في الهاتف (الأسفل للتالية والأعلى للسابقة) — دون أن تظهر الأدوات. اضغط وسط الصفحة لإظهار الأدوات أو إخفائها. حجم الصفحة ثابت ١٠٠٪ وسطوع الشاشة هو سطوع هاتفك نفسه.",
-                style = MaterialTheme.typography.labelSmall,
-                color = Muted,
-                lineHeight = 18.sp,
-            )
-        }
     }
 }
 

@@ -2,6 +2,7 @@ package com.qiyam.mushaf.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
@@ -28,7 +30,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,6 +49,7 @@ import com.qiyam.mushaf.BuildConfig
 import com.qiyam.mushaf.ui.components.BrandMark
 import com.qiyam.mushaf.ui.components.GoldRule
 import com.qiyam.mushaf.ui.components.QiyamTopBar
+import com.qiyam.mushaf.ui.components.UpdateAvailableDialog
 import com.qiyam.mushaf.ui.theme.AmiriDisplay
 import com.qiyam.mushaf.ui.theme.Cream
 import com.qiyam.mushaf.ui.theme.Forest
@@ -52,9 +62,32 @@ import com.qiyam.mushaf.ui.theme.Paper
 import com.qiyam.mushaf.ui.theme.Sage
 import com.qiyam.mushaf.ui.theme.SageLight
 import com.qiyam.mushaf.util.ArabicText
+import com.qiyam.mushaf.util.LatestRelease
+import com.qiyam.mushaf.util.UpdateChecker
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var checkMessage by remember { mutableStateOf<String?>(null) }
+    var updateRelease by remember { mutableStateOf<LatestRelease?>(null) }
+
+    fun checkNow() {
+        if (checking) return
+        checking = true
+        checkMessage = null
+        scope.launch {
+            val release = UpdateChecker.check(context, BuildConfig.VERSION_NAME, force = true)
+            checking = false
+            if (release != null) {
+                updateRelease = release
+            } else {
+                checkMessage = "أنت على أحدث إصدار — أو تعذّر التحقق دون اتصال بالإنترنت."
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -121,6 +154,58 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            item(key = "updates") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Paper)
+                        .border(1.dp, Line, RoundedCornerShape(24.dp))
+                        .padding(18.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(Sage),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = Forest, modifier = Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("التحديثات", style = MaterialTheme.typography.titleMedium, color = Ink)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "يتحقق التطبيق مرة يوميًا من إصدارات GitHub عند توفر الإنترنت، ويُعلمك عند صدور تحديث. القراءة نفسها تعمل دون إنترنت تمامًا.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSoft,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SageLight)
+                            .clickable(enabled = !checking) { checkNow() }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (checking) "جارٍ التحقق…" else "التحقق من وجود تحديث الآن",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Forest,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (checkMessage != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = checkMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Muted,
+                        )
+                    }
+                }
+            }
             item(key = "source") {
                 InfoCard(
                     title = "مصدر المصحف",
@@ -179,8 +264,8 @@ fun AboutScreen(onBack: () -> Unit) {
                     icon = Icons.Rounded.Shield,
                     rows = listOf(
                         InfoRow(
-                            title = "لا إنترنت ولا حسابات",
-                            body = "لا يطلب التطبيق إذن الإنترنت ولا يجمع أي بيانات. جميع الصفحات والفهارس وآخر موضع قراءة والعلامات محفوظة على جهازك.",
+                            title = "القراءة دون إنترنت، وبلا حسابات",
+                            body = "لا حسابات ولا جمع لبيانات. جميع الصفحات والفهارس وآخر موضع قراءة والعلامات محفوظة على جهازك، والإنترنت يُستخدم فقط للتحقق من صدور تحديث جديد على GitHub إذا اخترت ذلك أو مرة يوميًا.",
                         ),
                         InfoRow(
                             title = "بلا إعلانات أو مشتتات",
@@ -205,6 +290,10 @@ fun AboutScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    updateRelease?.let { release ->
+        UpdateAvailableDialog(release = release, onDismiss = { updateRelease = null })
     }
 }
 

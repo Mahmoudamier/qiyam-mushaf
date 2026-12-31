@@ -42,10 +42,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +69,10 @@ import com.qiyam.mushaf.ui.QiyamViewModel
 import com.qiyam.mushaf.ui.SessionStats
 import com.qiyam.mushaf.ui.components.BrandMark
 import com.qiyam.mushaf.ui.components.RoundIconButton
+import com.qiyam.mushaf.BuildConfig
 import com.qiyam.mushaf.ui.components.ScreenLoading
 import com.qiyam.mushaf.ui.components.SectionHeader
+import com.qiyam.mushaf.ui.components.UpdateAvailableDialog
 import com.qiyam.mushaf.ui.theme.AmiriDisplay
 import com.qiyam.mushaf.ui.theme.Cream
 import com.qiyam.mushaf.ui.theme.Forest
@@ -85,6 +89,8 @@ import com.qiyam.mushaf.ui.theme.Paper
 import com.qiyam.mushaf.ui.theme.Sage
 import com.qiyam.mushaf.ui.theme.SageLight
 import com.qiyam.mushaf.util.ArabicText
+import com.qiyam.mushaf.util.LatestRelease
+import com.qiyam.mushaf.util.UpdateChecker
 import java.time.LocalDate
 
 @Composable
@@ -105,6 +111,11 @@ fun HomeScreen(
     }
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var updateRelease by remember { mutableStateOf<LatestRelease?>(null) }
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) {
+        updateRelease = UpdateChecker.check(appContext, BuildConfig.VERSION_NAME)
+    }
     val stats = remember(data, session) {
         SessionStats.from(data, session, LocalDate.now().toEpochDay())
     }
@@ -124,6 +135,14 @@ fun HomeScreen(
             Spacer(Modifier.height(18.dp))
             HeroCard(state = lastReadState, quran = data, onContinue = onContinue, onStart = onStart)
         }
+        item(key = "bookmarks") {
+            Spacer(Modifier.height(28.dp))
+            BookmarksSection(
+                bookmarks = bookmarks,
+                onOpenBookmarks = onOpenBookmarks,
+                onOpenBookmark = { onContinue(it.page) },
+            )
+        }
         item(key = "start_header") {
             Spacer(Modifier.height(28.dp))
             SectionHeader(title = "بدء قراءة جديدة", subtitle = "اختر نقطة البداية المناسبة لك")
@@ -136,14 +155,6 @@ fun HomeScreen(
             Spacer(Modifier.height(28.dp))
             SessionSection(stats = stats, onReset = { showResetDialog = true })
         }
-        item(key = "bookmarks") {
-            Spacer(Modifier.height(28.dp))
-            BookmarksSection(
-                bookmarks = bookmarks,
-                onOpenBookmarks = onOpenBookmarks,
-                onOpenBookmark = { onContinue(it.page) },
-            )
-        }
         item(key = "footer") {
             Spacer(Modifier.height(26.dp))
             Text(
@@ -154,6 +165,10 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    updateRelease?.let { release ->
+        UpdateAvailableDialog(release = release, onDismiss = { updateRelease = null })
     }
 
     if (showResetDialog) {
@@ -608,7 +623,7 @@ private fun BookmarksSection(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                bookmarks.take(2).forEach { bookmark ->
+                bookmarks.take(3).forEach { bookmark ->
                     BookmarkPreviewRow(bookmark = bookmark, onClick = { onOpenBookmark(bookmark) })
                 }
             }

@@ -208,11 +208,17 @@ private fun buildItems(tab: String, data: QuranData): List<PickItem> = when (tab
     "hizb" -> data.hizb.mapIndexed { index, h ->
         val endPage = if (index < data.hizb.lastIndex) data.hizb[index + 1].page - 1 else data.pages.size
         val count = endPage - h.page + 1
+        val pagesWord = when (count) {
+            1 -> "صفحة"
+            2 -> "صفحتان"
+            in 3..10 -> "صفحات"
+            else -> "صفحة"
+        }
         PickItem(
             key = "h${h.n}",
             badge = ArabicText.digits(h.n),
             title = "الحزب ${ArabicText.digits(h.n)}",
-            subtitle = "${h.surahName} • الآية ${ArabicText.digits(h.ayah)} • الجزء ${ArabicText.digits(h.juz)} • ${ArabicText.digits(count)} ${if (count == 1) "صفحة" else "صفحات"}",
+            subtitle = "${h.surahName} • الآية ${ArabicText.digits(h.ayah)} • الجزء ${ArabicText.digits(h.juz)} • من صفحة ${ArabicText.digits(h.page)} إلى ${ArabicText.digits(endPage)} (${ArabicText.digits(count)} $pagesWord)",
             page = h.page,
             gold = true,
             endPage = endPage,

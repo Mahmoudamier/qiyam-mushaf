@@ -26,10 +26,23 @@ enum class NavMode(val key: String, val label: String) {
     }
 }
 
+/** How the pages flow in the reader: flipping sideways (default) or one continuous vertical scroll. */
+enum class ReadingMode(val key: String, val label: String) {
+    HORIZONTAL("horizontal", "تقليب يمينًا وشمالًا"),
+    VERTICAL("vertical", "تمرير عمودي متواصل");
+
+    companion object {
+        fun fromKey(key: String?): ReadingMode = entries.firstOrNull { it.key == key } ?: HORIZONTAL
+    }
+}
+
 data class AppSettings(
     val autoSave: Boolean = true,
-    val keepScreenOn: Boolean = true,
     val navMode: NavMode = NavMode.BOTH,
+    val readingMode: ReadingMode = ReadingMode.HORIZONTAL,
+    val alarmEnabled: Boolean = false,
+    val alarmHour: Int = 3,
+    val alarmMinute: Int = 0,
 )
 
 data class LastRead(
@@ -51,8 +64,11 @@ data class SessionInfo(
 
 object PrefsKeys {
     val autoSave = booleanPreferencesKey("auto_save")
-    val keepScreenOn = booleanPreferencesKey("keep_screen_on")
     val navMode = stringPreferencesKey("nav_mode")
+    val readingMode = stringPreferencesKey("reading_mode")
+    val alarmEnabled = booleanPreferencesKey("alarm_enabled")
+    val alarmHour = intPreferencesKey("alarm_hour")
+    val alarmMinute = intPreferencesKey("alarm_minute")
 
     val lastPage = intPreferencesKey("last_page")
     val lastSurah = intPreferencesKey("last_surah")
@@ -74,8 +90,11 @@ class SettingsStore(context: Context) {
     val settings: Flow<AppSettings> = data.map { p ->
         AppSettings(
             autoSave = p[PrefsKeys.autoSave] ?: true,
-            keepScreenOn = p[PrefsKeys.keepScreenOn] ?: true,
             navMode = NavMode.fromKey(p[PrefsKeys.navMode]),
+            readingMode = ReadingMode.fromKey(p[PrefsKeys.readingMode]),
+            alarmEnabled = p[PrefsKeys.alarmEnabled] ?: false,
+            alarmHour = (p[PrefsKeys.alarmHour] ?: 3).coerceIn(0, 23),
+            alarmMinute = (p[PrefsKeys.alarmMinute] ?: 0).coerceIn(0, 59),
         )
     }
 
@@ -132,8 +151,13 @@ class SettingsStore(context: Context) {
     }
 
     suspend fun setAutoSave(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.autoSave] = value }
-    suspend fun setKeepScreenOn(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.keepScreenOn] = value }
     suspend fun setNavMode(value: NavMode) = appContext.qiyamDataStore.edit { it[PrefsKeys.navMode] = value.key }
+    suspend fun setReadingMode(value: ReadingMode) = appContext.qiyamDataStore.edit { it[PrefsKeys.readingMode] = value.key }
+    suspend fun setAlarmEnabled(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.alarmEnabled] = value }
+    suspend fun setAlarmTime(hour: Int, minute: Int) = appContext.qiyamDataStore.edit {
+        it[PrefsKeys.alarmHour] = hour.coerceIn(0, 23)
+        it[PrefsKeys.alarmMinute] = minute.coerceIn(0, 59)
+    }
 
     companion object {
         fun parsePages(raw: String?): Set<Int> =

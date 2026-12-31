@@ -3,6 +3,7 @@ package com.qiyam.mushaf.widget
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.qiyam.mushaf.alarm.QiyamAlarmScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,6 +26,10 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 WidgetUpdater.updateAll(appContext)
+                if (QiyamAlarmScheduler.isEnabled(appContext)) {
+                    val (hour, minute) = QiyamAlarmScheduler.storedTime(appContext)
+                    QiyamAlarmScheduler.schedule(appContext, hour, minute)
+                }
             } finally {
                 pending.finish()
             }

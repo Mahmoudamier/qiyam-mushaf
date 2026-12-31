@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -113,8 +114,27 @@ class QiyamViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAutoSave(value: Boolean) = viewModelScope.launch(Dispatchers.IO) { store.setAutoSave(value) }
-    fun setKeepScreenOn(value: Boolean) = viewModelScope.launch(Dispatchers.IO) { store.setKeepScreenOn(value) }
     fun setNavMode(value: NavMode) = viewModelScope.launch(Dispatchers.IO) { store.setNavMode(value) }
+    fun setReadingMode(value: com.qiyam.mushaf.data.ReadingMode) =
+        viewModelScope.launch(Dispatchers.IO) { store.setReadingMode(value) }
+
+    fun setAlarmEnabled(value: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            store.setAlarmEnabled(value)
+            val s = store.settings.first()
+            if (value) com.qiyam.mushaf.alarm.QiyamAlarmScheduler.schedule(app, s.alarmHour, s.alarmMinute)
+            else com.qiyam.mushaf.alarm.QiyamAlarmScheduler.cancel(app)
+        }
+    }
+
+    fun setAlarmTime(hour: Int, minute: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            store.setAlarmTime(hour, minute)
+            if (store.settings.first().alarmEnabled) {
+                com.qiyam.mushaf.alarm.QiyamAlarmScheduler.schedule(app, hour, minute)
+            }
+        }
+    }
 
     fun addBookmark(name: String, page: Int) {
         val quran = _quran.value ?: return
