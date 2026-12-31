@@ -106,6 +106,27 @@ class LogicTest {
     }
 
     @Test
+    fun juzAndRubRangesCoverTheMushafExactly() {
+        fun covered(pages: List<Int>): Int {
+            var total = 0
+            for (i in pages.indices) {
+                val next = if (i < pages.lastIndex) pages[i + 1] else 605
+                val count = next - pages[i]
+                assertTrue("range at $i count $count", count in 1..48)
+                total += count
+            }
+            return total
+        }
+        assertEquals(30, quran.juz.size)
+        assertEquals(604, covered(quran.juz.map { it.page }))
+        assertEquals(240, quran.rub.size)
+        assertEquals(604, covered(quran.rub.map { it.page }))
+        // Juz 1 starts at the Fatiha (page 1); the last rub ends at the final page.
+        assertEquals(1, quran.juz.first().page)
+        assertTrue(604 - quran.rub.last().page + 1 in 1..10)
+    }
+
+    @Test
     fun alarmNextOccurrenceRollsToTomorrow() {
         val before = LocalDateTime.of(2026, 12, 30, 2, 0)
         assertEquals(LocalDateTime.of(2026, 12, 30, 3, 30), QiyamAlarmScheduler.nextOccurrence(3, 30, before))

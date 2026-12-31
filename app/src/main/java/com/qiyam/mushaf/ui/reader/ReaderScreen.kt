@@ -543,6 +543,8 @@ fun ReaderScreen(
                 Text(
                     text = if (sessionKind == 2) {
                         "أتممتَ الجزء ${ArabicText.digits(currentPage.juz)} — تقبّل الله منك"
+                    } else if (sessionKind == 3) {
+                        "أتممتَ الربع ${ArabicText.digits(currentPage.rub)} — تقبّل الله منك"
                     } else {
                         "أتممتَ الحزب ${ArabicText.digits(currentPage.hizb)} — تقبّل الله منك"
                     },
@@ -640,6 +642,8 @@ fun ReaderScreen(
                     Text(
                         text = if (bounded && sessionKind == 2) {
                             "الجزء ${ArabicText.digits(currentPage.juz)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الجزء"
+                        } else if (bounded && sessionKind == 3) {
+                            "الربع ${ArabicText.digits(currentPage.rub)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الربع"
                         } else if (bounded) {
                             "الحزب ${ArabicText.digits(currentPage.hizb)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الحزب"
                         } else {

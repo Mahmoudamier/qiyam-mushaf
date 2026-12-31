@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,9 +35,12 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -117,6 +122,8 @@ fun PickerScreen(
     onOpenPage: (Int, Int, Int) -> Unit,
 ) {
     val quran by viewModel.quran.collectAsStateWithLifecycle()
+    val lastReadState by viewModel.lastReadState.collectAsStateWithLifecycle()
+    val lastPage = (lastReadState as? com.qiyam.mushaf.ui.LastReadState.Present)?.data?.page
     val data = quran ?: run {
         ScreenLoading()
         return
@@ -124,8 +131,6 @@ fun PickerScreen(
     var selected by rememberSaveable {
         mutableStateOf(initialTab.takeIf { key -> pickerTabs.any { it.key == key } } ?: "juz")
     }
-    val listState = rememberLazyListState()
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -153,25 +158,68 @@ fun PickerScreen(
         Spacer(Modifier.height(6.dp))
 
         if (selected == "page") {
-            PageJumpContent(total = data.meta.pages, onOpenPage = { page -> onOpenPage(page, 0, 0) })
+            PageJumpContent(total = data.meta.pages, lastPage = lastPage, onOpenPage = { page -> onOpenPage(page, 0, 0) })
         } else {
-            val items = remember(selected, data) { buildItems(selected, data) }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item(key = "hint") {
-                    Text(
-                        text = hintFor(selected, items.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
-                        modifier = Modifier.padding(bottom = 4.dp),
+            // Each tab starts its list at the top again instead of inheriting another tab's scroll.
+            androidx.compose.runtime.key(selected) {
+                val listState = rememberLazyListState()
+                var query by rememberSaveable { mutableStateOf("") }
+                val allItems = remember(selected, data) { buildItems(selected, data) }
+                val items = if (selected == "surah" && query.isNotBlank()) {
+                    val q = normalizeArabic(query)
+                    allItems.filter { normalizeArabic(it.title).contains(q) }
+                } else {
+                    allItems
+                }
+                if (selected == "surah") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+                        singleLine = true,
+                        placeholder = { Text("ابحث باسم السورة… مثال: البقرة", color = Muted.copy(alpha = 0.65f)) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = "بحث", tint = Muted, modifier = Modifier.size(20.dp))
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Forest,
+                            unfocusedBorderColor = Line,
+                            cursorColor = Forest,
+                            focusedTextColor = Ink,
+                            unfocusedTextColor = Ink,
+                            focusedContainerColor = Paper,
+                            unfocusedContainerColor = Paper,
+                        ),
                     )
                 }
-                itemsIndexed(items, key = { _, item -> item.key }) { _, item ->
-                    PickRow(item = item, onClick = { onOpenPage(item.page, item.endPage, item.kind) })
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item(key = "hint") {
+                        Text(
+                            text = hintFor(selected, items.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Muted,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
+                    if (items.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                text = "لا نتائج مطابقة لبحثك — جرّب اسمًا آخر.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Muted,
+                                modifier = Modifier.padding(vertical = 18.dp),
+                            )
+                        }
+                    }
+                    itemsIndexed(items, key = { _, item -> item.key }) { _, item ->
+                        PickRow(item = item, onClick = { onOpenPage(item.page, item.endPage, item.kind) })
+                    }
                 }
             }
         }
@@ -182,8 +230,19 @@ private fun hintFor(tab: String, count: Int): String = when (tab) {
     "surah" -> "السور مرتبة حسب ترتيب المصحف — اضغط على السورة لبدء القراءة من أولها."
     "juz" -> "الأجزاء الثلاثون — اضغط على الجزء لقراءته كاملًا من بدايته إلى نهايته، دون أن يكمل بعده."
     "hizb" -> "الأحزاب الستون — اضغط على الحزب لقراءته كاملًا من بدايته إلى نهايته، دون أن يكمل بعده."
-    else -> "أرباع الأحزاب الـ٢٤٠ — اضغط على الربع للانتقال إلى بدايته."
+    else -> "أرباع الأحزاب الـ٢٤٠ — اضغط على الربع لقراءته كاملًا من بدايته إلى نهايته، دون أن يكمل بعده."
 }
+
+/** Loose Arabic matching for surah search: unify alefs/taa marbuta/alif maqsura, drop marks. */
+private fun normalizeArabic(s: String): String =
+    s.map {
+        when (it) {
+            'إ', 'أ', 'آ' -> 'ا'
+            'ة' -> 'ه'
+            'ى' -> 'ي'
+            else -> it
+        }
+    }.joinToString("").replace(Regex("[\\u064B-\\u0652\\u0640]"), "").trim()
 
 /** Arabic plural for a page count: ١ صفحة، ٢ صفحتان، ٣–١٠ صفحات، ١١ فأكثر صفحة. */
 private fun pagesWord(count: Int): String = when (count) {
@@ -194,12 +253,13 @@ private fun pagesWord(count: Int): String = when (count) {
 }
 
 private fun buildItems(tab: String, data: QuranData): List<PickItem> = when (tab) {
-    "surah" -> data.surahs.map { s ->
+    "surah" -> data.surahs.mapIndexed { index, s ->
+        val endPage = if (index < data.surahs.lastIndex) data.surahs[index + 1].startPage - 1 else data.pages.size
         PickItem(
             key = "s${s.n}",
             badge = ArabicText.digits(s.n),
             title = s.name,
-            subtitle = "${s.revelation} • ${ArabicText.digits(s.ayahs)} آية",
+            subtitle = "${s.revelation} • ${ArabicText.digits(s.ayahs)} آية • صفحة ${ArabicText.digits(s.startPage)}–${ArabicText.digits(endPage)}",
             page = s.startPage,
             gold = false,
         )
@@ -235,14 +295,18 @@ private fun buildItems(tab: String, data: QuranData): List<PickItem> = when (tab
         )
     }
 
-    else -> data.rub.map { r ->
+    else -> data.rub.mapIndexed { index, r ->
+        val endPage = if (index < data.rub.lastIndex) data.rub[index + 1].page - 1 else data.pages.size
+        val count = endPage - r.page + 1
         PickItem(
             key = "r${r.n}",
             badge = ArabicText.digits(r.n),
             title = "الربع ${ArabicText.digits(r.n)}",
-            subtitle = "${r.surahName} • الآية ${ArabicText.digits(r.ayah)} • الحزب ${ArabicText.digits(r.hizb)} • الجزء ${ArabicText.digits(r.juz)}",
+            subtitle = "${r.surahName} • الآية ${ArabicText.digits(r.ayah)} • الحزب ${ArabicText.digits(r.hizb)} • من صفحة ${ArabicText.digits(r.page)} إلى ${ArabicText.digits(endPage)} (${ArabicText.digits(count)} ${pagesWord(count)})",
             page = r.page,
             gold = true,
+            endPage = endPage,
+            kind = 3,
         )
     }
 }
@@ -332,7 +396,22 @@ private fun PickRow(item: PickItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PageJumpContent(total: Int, onOpenPage: (Int) -> Unit) {
+private fun JumpChip(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(SageLight)
+            .border(1.dp, Line, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Forest, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PageJumpContent(total: Int, lastPage: Int?, onOpenPage: (Int) -> Unit) {
     var value by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
@@ -441,6 +520,17 @@ private fun PageJumpContent(total: Int, onOpenPage: (Int) -> Unit) {
                 color = Muted,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(14.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                JumpChip("أول المصحف ١") { onOpenPage(1) }
+                if (lastPage != null) {
+                    JumpChip("آخر موضع: صفحة ${ArabicText.digits(lastPage)}") { onOpenPage(lastPage) }
+                }
+                JumpChip("آخر المصحف ${ArabicText.digits(total)}") { onOpenPage(total) }
+            }
         }
     }
 }
