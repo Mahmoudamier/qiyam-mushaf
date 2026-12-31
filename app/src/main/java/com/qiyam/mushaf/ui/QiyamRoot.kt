@@ -118,7 +118,6 @@ fun QiyamRoot(
             SettingsScreen(
                 viewModel = viewModel,
                 onBack = { nav.popBackStack() },
-                onOpenBookmarks = { nav.navigate(Routes.BOOKMARKS) { launchSingleTop = true } },
                 onOpenAbout = { nav.navigate(Routes.ABOUT) { launchSingleTop = true } },
             )
         }

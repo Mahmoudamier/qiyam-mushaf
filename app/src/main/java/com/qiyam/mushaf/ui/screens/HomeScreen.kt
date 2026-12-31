@@ -30,7 +30,8 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Settings
@@ -359,22 +360,6 @@ private fun StartGrid(onStart: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuickTile(
-                title = "حزب",
-                subtitle = "٦٠ حزبًا",
-                icon = Icons.Rounded.Layers,
-                modifier = Modifier.weight(1f),
-                onClick = { onStart("hizb") },
-            )
-            QuickTile(
-                title = "سورة",
-                subtitle = "١١٤ سورة",
-                icon = Icons.Rounded.MenuBook,
-                modifier = Modifier.weight(1f),
-                onClick = { onStart("surah") },
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickTile(
                 title = "جزء",
                 subtitle = "٣٠ جزءًا",
                 icon = Icons.Rounded.AutoStories,
@@ -382,9 +367,25 @@ private fun StartGrid(onStart: (String) -> Unit) {
                 onClick = { onStart("juz") },
             )
             QuickTile(
+                title = "حزب",
+                subtitle = "٦٠ حزبًا",
+                icon = Icons.Rounded.Layers,
+                modifier = Modifier.weight(1f),
+                onClick = { onStart("hizb") },
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickTile(
+                title = "سورة",
+                subtitle = "١١٤ سورة",
+                icon = Icons.Rounded.MenuBook,
+                modifier = Modifier.weight(1f),
+                onClick = { onStart("surah") },
+            )
+            QuickTile(
                 title = "ربع حزب",
                 subtitle = "٢٤٠ ربعًا",
-                icon = Icons.Rounded.GridView,
+                icon = Icons.Rounded.PieChart,
                 modifier = Modifier.weight(1f),
                 onClick = { onStart("rub") },
             )
@@ -447,7 +448,7 @@ private fun PageTile(onClick: () -> Unit) {
             modifier = Modifier.size(42.dp).clip(CircleShape).background(GoldSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Description, contentDescription = null, tint = GoldDeep, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.StickyNote2, contentDescription = null, tint = GoldDeep, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

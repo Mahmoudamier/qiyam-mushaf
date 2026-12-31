@@ -37,7 +37,6 @@ enum class ReadingMode(val key: String, val label: String) {
 }
 
 data class AppSettings(
-    val autoSave: Boolean = true,
     val navMode: NavMode = NavMode.BOTH,
     val readingMode: ReadingMode = ReadingMode.HORIZONTAL,
     val alarmEnabled: Boolean = false,
@@ -63,7 +62,6 @@ data class SessionInfo(
 )
 
 object PrefsKeys {
-    val autoSave = booleanPreferencesKey("auto_save")
     val navMode = stringPreferencesKey("nav_mode")
     val readingMode = stringPreferencesKey("reading_mode")
     val alarmEnabled = booleanPreferencesKey("alarm_enabled")
@@ -89,7 +87,6 @@ class SettingsStore(context: Context) {
 
     val settings: Flow<AppSettings> = data.map { p ->
         AppSettings(
-            autoSave = p[PrefsKeys.autoSave] ?: true,
             navMode = NavMode.fromKey(p[PrefsKeys.navMode]),
             readingMode = ReadingMode.fromKey(p[PrefsKeys.readingMode]),
             alarmEnabled = p[PrefsKeys.alarmEnabled] ?: false,
@@ -150,7 +147,6 @@ class SettingsStore(context: Context) {
         }
     }
 
-    suspend fun setAutoSave(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.autoSave] = value }
     suspend fun setNavMode(value: NavMode) = appContext.qiyamDataStore.edit { it[PrefsKeys.navMode] = value.key }
     suspend fun setReadingMode(value: ReadingMode) = appContext.qiyamDataStore.edit { it[PrefsKeys.readingMode] = value.key }
     suspend fun setAlarmEnabled(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.alarmEnabled] = value }

@@ -165,12 +165,12 @@ app/src/main/java/com/qiyam/mushaf/
 ## الإصدار
 
 - **اسم الحزمة**: `com.qiyam.mushaf`
-- **الإصدار**: 1.4.0 (versionCode 6)
+- **الإصدار**: 1.4.1 (versionCode 7)
 - **minSdk**: 26 (Android 8.0) — **targetSdk / compileSdk**: 35
 
 | الملف | الحجم | SHA-256 |
 | --- | --- | --- |
-| `dist/qiyam-1.4.0-release.apk` | ‏150 MB | `d23eefab08a699f1b9f63ff848c6a2d9ee7738fbdef73178c473542e7a172a0a` |
+| `dist/qiyam-1.4.1-release.apk` | ‏150 MB | `21fabf9f8f8d164b43e1558f1888df10a4aFC6bd312e96c1026f5c47fc5cdde2` |
 
 > حجم الحزمة يعود إلى خطوط الصفحات الـ٦٠٤ (≈ ١٣٦ ميجابايت) المخزّنة داخل التطبيق ليعمل دون إنترنت.
 

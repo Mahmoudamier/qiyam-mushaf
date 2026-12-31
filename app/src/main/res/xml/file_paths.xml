@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Downloaded update APKs live here so the installer can read them via a content URI. -->
+    <!-- Downloaded update APKs live here so the system installer can read them via a content URI. -->
     <cache-path name="updates" path="updates/" />
 </paths>

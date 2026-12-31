@@ -90,9 +90,9 @@ class QiyamViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Called when a mushaf page settles in the reader. Always records the page in today's
-     * session; updates "last read" only when automatic saving is enabled. Bookmarks live in
-     * a different database and are never touched here.
+     * Called when a mushaf page settles in the reader. The last-read position is always saved
+     * automatically — no setting, no button. Bookmarks live in a different database and are
+     * never touched here.
      */
     fun onPageViewed(page: Int) {
         val quran = _quran.value ?: return
@@ -100,9 +100,7 @@ class QiyamViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val today = LocalDate.now().toEpochDay()
             store.recordSessionPage(page, today)
-            if (settings.value.autoSave) {
-                store.saveLastRead(quran.page(page))
-            }
+            store.saveLastRead(quran.page(page))
             WidgetUpdater.refreshAsync(app)
         }
     }
@@ -113,7 +111,6 @@ class QiyamViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setAutoSave(value: Boolean) = viewModelScope.launch(Dispatchers.IO) { store.setAutoSave(value) }
     fun setNavMode(value: NavMode) = viewModelScope.launch(Dispatchers.IO) { store.setNavMode(value) }
     fun setReadingMode(value: com.qiyam.mushaf.data.ReadingMode) =
         viewModelScope.launch(Dispatchers.IO) { store.setReadingMode(value) }

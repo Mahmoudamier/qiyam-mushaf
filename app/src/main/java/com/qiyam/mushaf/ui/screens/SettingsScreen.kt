@@ -83,11 +83,9 @@ import com.qiyam.mushaf.util.ArabicText
 fun SettingsScreen(
     viewModel: QiyamViewModel,
     onBack: () -> Unit,
-    onOpenBookmarks: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     var showTimePicker by remember { mutableStateOf(false) }
     var notifDenied by remember { mutableStateOf(false) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -115,13 +113,6 @@ fun SettingsScreen(
             item(key = "reading") {
                 SettingsGroup("القراءة") {
                     SettingsCard {
-                        SwitchRow(
-                            title = "حفظ آخر موضع تلقائيًا",
-                            subtitle = "يحفظ الصفحة التي تصل إليها دون الحاجة إلى زر يدوي",
-                            checked = settings.autoSave,
-                            onCheckedChange = viewModel::setAutoSave,
-                        )
-                        RowDivider()
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("طريقة التنقل بين الصفحات", style = MaterialTheme.typography.titleSmall, color = Ink)
                             Spacer(Modifier.height(2.dp))
@@ -182,32 +173,6 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             )
                         }
-                    }
-                }
-            }
-            item(key = "night") {
-                SettingsGroup("القراءة أثناء القيام") {
-                    SettingsCard {
-                        Text(
-                            text = "طوال فتح المصحف تبقى الشاشة مضاءة وحجم الصفحة ثابت ١٠٠٪ وسطوع الهاتف كما هو. أثناء الصلاة قلّب الصفحة بأقل حركة مقصودة: سحب يمينًا للتالية ويسارًا للسابقة، أو اضغط زرّي الصوت في الهاتف — دون أن تظهر الأدوات. اللمس وحده لا يقلّب الصفحة أبدًا؛ المس الصفحة مرة لإظهار الأدوات ومرة لإخفائها.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkSoft,
-                            lineHeight = 24.sp,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
-                }
-            }
-            item(key = "bookmarks") {
-                SettingsGroup("العلامات المرجعية") {
-                    SettingsCard {
-                        LinkRow(
-                            icon = Icons.Rounded.Bookmark,
-                            title = "إدارة العلامات المرجعية",
-                            subtitle = if (bookmarks.isEmpty()) "لا توجد علامات محفوظة"
-                            else "${ArabicText.digits(bookmarks.size)} علامة محفوظة",
-                            onClick = onOpenBookmarks,
-                        )
                     }
                 }
             }

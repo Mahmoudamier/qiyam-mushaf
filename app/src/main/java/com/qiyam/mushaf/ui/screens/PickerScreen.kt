@@ -91,11 +91,11 @@ private data class PickItem(
     val kind: Int = 0,
 )
 
-// The hizb comes first: it is what the worshipper reaches for most in qiyam.
+// Juz beside hizb at the top (the two the worshipper reaches for most in qiyam), then the rest.
 private val pickerTabs = listOf(
+    PickerTab("juz", "الأجزاء"),
     PickerTab("hizb", "الأحزاب"),
     PickerTab("surah", "السور"),
-    PickerTab("juz", "الأجزاء"),
     PickerTab("rub", "الأرباع"),
     PickerTab("page", "الصفحة"),
 )
@@ -122,7 +122,7 @@ fun PickerScreen(
         return
     }
     var selected by rememberSaveable {
-        mutableStateOf(initialTab.takeIf { key -> pickerTabs.any { it.key == key } } ?: "hizb")
+        mutableStateOf(initialTab.takeIf { key -> pickerTabs.any { it.key == key } } ?: "juz")
     }
     val listState = rememberLazyListState()
 
