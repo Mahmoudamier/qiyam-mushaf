@@ -51,19 +51,16 @@ import com.qiyam.mushaf.ui.theme.SageLight
 
 @Composable
 fun BrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
-    Box(
+    // The qiyam artwork itself, clipped in a circle wherever the brand appears in the app.
+    Image(
+        painter = painterResource(R.drawable.logo),
+        contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(Forest),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    )
 }
 
 @Composable

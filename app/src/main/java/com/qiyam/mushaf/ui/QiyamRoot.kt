@@ -56,7 +56,16 @@ fun QiyamRoot(
         }
     }
 
-    NavHost(navController = nav, startDestination = Routes.HOME) {
+    // Short, quiet transitions: the default 700ms fade washed a white veil over the mushaf
+    // page whenever the reader opened.
+    NavHost(
+        navController = nav,
+        startDestination = Routes.HOME,
+        enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
+        exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) },
+        popEnterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
+        popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) },
+    ) {
         composable(Routes.HOME) {
             HomeScreen(
                 viewModel = viewModel,

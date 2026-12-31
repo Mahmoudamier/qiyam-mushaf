@@ -3,24 +3,14 @@ package com.qiyam.mushaf.util
 import android.view.KeyEvent
 
 /**
- * Page-turn intents for praying with the mushaf: the worshipper cannot swipe much while standing,
- * so turning a page must be possible with the smallest possible movement — a tap on a page edge or
- * a press of a volume key, eyes staying on the mushaf.
+ * Deliberate page-turn intents for praying with the mushaf. Taps never turn a page: an
+ * accidental touch while standing must not flip the page, so turning requires a real swipe
+ * (handled in the reader) or a volume-key press, eyes staying on the mushaf.
  *
- * Turning a page follows the physical Arabic book: the page is flipped rightwards, so a rightward
- * swipe (or a tap on the right edge) brings the next page, and volume down means forward.
+ * Turning follows the physical Arabic book: the page is flipped rightwards, so a rightward
+ * swipe brings the next page, and volume down means forward.
  */
 object PageTurn {
-    /** Taps within this fraction of either screen edge turn the page; the centre toggles the controls. */
-    const val EDGE_FRACTION = 0.30f
-
-    /** Page delta for a tap at [xFraction] of the page width (0 = left edge): +1 next (right edge), -1 previous, 0 centre. */
-    fun forEdgeTap(xFraction: Float): Int = when {
-        xFraction < EDGE_FRACTION -> -1
-        xFraction > 1f - EDGE_FRACTION -> 1
-        else -> 0
-    }
-
     /** Page delta for a hardware key event: volume down turns forward, volume up goes back. */
     fun forVolumeKey(keyCode: Int): Int = when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_DOWN -> 1

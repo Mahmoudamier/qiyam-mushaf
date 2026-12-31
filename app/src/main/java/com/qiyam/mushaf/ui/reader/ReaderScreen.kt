@@ -149,7 +149,6 @@ import com.qiyam.mushaf.ui.theme.Sage
 import com.qiyam.mushaf.ui.theme.SageDeep
 import com.qiyam.mushaf.ui.theme.SageLight
 import com.qiyam.mushaf.util.ArabicText
-import com.qiyam.mushaf.util.PageTurn
 import com.qiyam.mushaf.util.ReaderVolumeKeys
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -295,7 +294,9 @@ fun ReaderScreen(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstIndex)
     val scope = rememberCoroutineScope()
 
-    var controlsVisible by remember { mutableStateOf(true) }
+    // The mushaf opens clean: no white control bars flash over the page. One tap anywhere
+    // brings the controls, the next tap hides them again.
+    var controlsVisible by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
@@ -312,12 +313,12 @@ fun ReaderScreen(
     val pageBookmarks = remember(bookmarks, currentPage.n) { bookmarks.filter { it.page == currentPage.n } }
     // The page is always shown at 100%: its size suits the eye and needs no control.
     val swipeEnabled = settings.navMode != NavMode.BUTTONS && !verticalMode
-    // Edge taps and the volume keys turn the page with the least possible movement while praying;
-    // they follow the same availability as swiping (off in buttons-only mode), and stay on in the
-    // vertical scroll where there is no horizontal swipe to compete with.
-    val edgeTapEnabled = verticalMode || settings.navMode != NavMode.BUTTONS
+    // The volume keys turn the page with the least possible movement while praying. Taps never
+    // turn a page: an accidental touch must not flip it. Volume keys stay available in the
+    // vertical scroll too, and follow the swipe availability (off in buttons-only mode).
+    val volumeEnabled = verticalMode || settings.navMode != NavMode.BUTTONS
     val sheetOpenNow by rememberUpdatedState(sheetOpen)
-    val edgeTapNow by rememberUpdatedState(edgeTapEnabled)
+    val volumeNow by rememberUpdatedState(volumeEnabled)
 
     fun wake() {
         tick++
@@ -449,7 +450,7 @@ fun ReaderScreen(
     // ---- Volume keys turn the page while reading (handled in MainActivity.dispatchKeyEvent) ----
     DisposableEffect(Unit) {
         ReaderVolumeKeys.handler = { delta ->
-            if (!sheetOpenNow && edgeTapNow) turnPageSilently(delta) else false
+            if (!sheetOpenNow && volumeNow) turnPageSilently(delta) else false
         }
         onDispose { ReaderVolumeKeys.handler = null }
     }
@@ -459,19 +460,12 @@ fun ReaderScreen(
             .fillMaxSize()
             .background(PagePaperEdge)
             .pointerInput(Unit) {
-                // A tap on the page: on an edge it turns the page (the least movement possible
-                // while standing in prayer), in the centre it toggles the controls. detectTapGestures
-                // ignores anything that became a swipe, so turning a page never pops the controls up.
-                detectTapGestures(onTap = { offset ->
+                // A tap anywhere on the page only toggles the controls — it never turns the page,
+                // so an accidental touch while standing cannot flip it. detectTapGestures ignores
+                // anything that became a swipe, so turning a page never pops the controls up.
+                detectTapGestures(onTap = {
                     if (sheetOpenNow) return@detectTapGestures
-                    val delta = if (edgeTapNow) {
-                        PageTurn.forEdgeTap(offset.x / size.width.coerceAtLeast(1))
-                    } else {
-                        0
-                    }
-                    if (delta != 0) {
-                        turnPageSilently(delta)
-                    } else if (controlsVisible) {
+                    if (controlsVisible) {
                         controlsVisible = false
                     } else {
                         controlsVisible = true
@@ -538,26 +532,6 @@ fun ReaderScreen(
                     maxLines = 1,
                 )
             }
-        }
-
-        // ---------------- Edge hints: shown only with the controls, to teach the edge taps ----------------
-        AnimatedVisibility(
-            visible = controlsVisible && edgeTapEnabled,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(200)),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            // Like turning a physical Arabic book rightwards: the right edge brings the next page.
-            EdgeHint(
-                icon = Icons.Rounded.ChevronLeft,
-                contentDescription = "الصفحة التالية — المس الحافة اليمنى",
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
-            )
-            EdgeHint(
-                icon = Icons.Rounded.ChevronRight,
-                contentDescription = "الصفحة السابقة — المس الحافة اليسرى",
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
-            )
         }
 
         // ---------------- Top controls: three floating buttons that leave the page uncovered ----------------
@@ -723,26 +697,6 @@ private fun PagePane(page: MushafPage, quran: QuranData) {
     // The page is always exactly the viewport at 100%: no scrollable is attached, so nothing
     // competes with the pager for a horizontal drag — every swipe turns the page immediately.
     MushafPageSheet(page = page, quran = quran, modifier = Modifier.fillMaxSize())
-}
-
-/** A quiet chevron on a page edge, hinting that tapping there turns the page. Purely visual: it consumes no touches. */
-@Composable
-private fun EdgeHint(icon: ImageVector, contentDescription: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(Paper.copy(alpha = 0.55f))
-            .border(1.dp, Line.copy(alpha = 0.45f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = Forest.copy(alpha = 0.55f),
-            modifier = Modifier.size(20.dp),
-        )
-    }
 }
 
 @Composable
