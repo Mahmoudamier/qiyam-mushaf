@@ -130,6 +130,19 @@ class LogicTest {
     }
 
     @Test
+    fun githubReleaseApkAssetIsPicked() {
+        val json = org.json.JSONObject(
+            """{"assets":[
+                {"name":"checksums.txt","browser_download_url":"https://example.com/sums","size":10},
+                {"name":"qiyam-1.3.2-release.apk","browser_download_url":"https://example.com/qiyam.apk","size":149000000}
+            ]}""",
+        )
+        assertEquals("https://example.com/qiyam.apk" to 149000000L, UpdateChecker.parseApkAsset(json))
+        assertEquals("" to 0L, UpdateChecker.parseApkAsset(org.json.JSONObject("{}")))
+        assertEquals("" to 0L, UpdateChecker.parseApkAsset(org.json.JSONObject("""{"assets":[]}""")))
+    }
+
+    @Test
     fun prayerPageTurnsUseVolumeKeysOnly() {
         // Taps never turn a page (an accidental touch must not flip it); the volume keys do:
         // KEYCODE_VOLUME_DOWN = 25 turns forward, KEYCODE_VOLUME_UP = 24 goes back.

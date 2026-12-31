@@ -251,6 +251,7 @@ fun ReaderScreen(
     startPage: Int,
     onBack: () -> Unit,
     endPage: Int = 0,
+    sessionKind: Int = 0,
 ) {
     val quran by viewModel.quran.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -282,8 +283,8 @@ fun ReaderScreen(
     val window = activity?.window
     val total = data.pages.size
     val initialPage = startPage.coerceIn(1, total)
-    // A hizb session stays inside its own pages: it starts at the hizb's first page and ends at
-    // its last page instead of continuing into the next hizb.
+    // A hizb/juz session stays inside its own pages: it starts at the division's first page and
+    // ends at its last page instead of continuing into the next division. kind: 1 hizb, 2 juz.
     val bounded = endPage in initialPage..total
     val sessionStart = initialPage
     val sessionEnd = if (bounded) endPage else total
@@ -291,7 +292,9 @@ fun ReaderScreen(
     val lastIndex = sessionEnd - 1
     val sessionCount = sessionEnd - sessionStart + 1
     val pagerState = rememberPagerState(initialPage = initialPage - 1, pageCount = { total })
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstIndex)
+    // List items are relative to the session (0 = its first page), so the initial item is
+    // always 0 — passing the absolute firstIndex here clamped a hizb session to its last page.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 0)
     val scope = rememberCoroutineScope()
 
     // The mushaf opens clean: no white control bars flash over the page. One tap anywhere
@@ -375,9 +378,22 @@ fun ReaderScreen(
         }
     }
 
-    // System bars stay visible at all times: hiding them popped up Android's white
-    // "viewing full screen" hint on taps, which flashed over the mushaf while praying.
-    // The page still draws edge-to-edge behind the transparent bars.
+    // ---- Immersive while reading: the phone's own bars (clock, signal, battery on top and
+    // the gesture bar below) hide with the controls and return only on a tap, so nothing but
+    // the mushaf is in view while praying. A swipe from an edge briefly shows them (system
+    // transient behavior), and a tap toggles the controls — and the bars with them. ----
+    DisposableEffect(window, view, controlsVisible) {
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            if (controlsVisible) {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose { }
+    }
 
     // ---- The screen simply stays on while the mushaf is open ----
     DisposableEffect(window) {
@@ -525,7 +541,11 @@ fun ReaderScreen(
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             ) {
                 Text(
-                    text = "أتممتَ الحزب ${ArabicText.digits(currentPage.hizb)} — تقبّل الله منك",
+                    text = if (sessionKind == 2) {
+                        "أتممتَ الجزء ${ArabicText.digits(currentPage.juz)} — تقبّل الله منك"
+                    } else {
+                        "أتممتَ الحزب ${ArabicText.digits(currentPage.hizb)} — تقبّل الله منك"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = Paper,
                     fontWeight = FontWeight.Bold,
@@ -618,7 +638,9 @@ fun ReaderScreen(
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = if (bounded) {
+                        text = if (bounded && sessionKind == 2) {
+                            "الجزء ${ArabicText.digits(currentPage.juz)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الجزء"
+                        } else if (bounded) {
                             "الحزب ${ArabicText.digits(currentPage.hizb)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الحزب"
                         } else {
                             "الجزء ${ArabicText.digits(currentPage.juz)} • الحزب ${ArabicText.digits(currentPage.hizb)} • الربع ${ArabicText.digits(currentPage.rub)}"

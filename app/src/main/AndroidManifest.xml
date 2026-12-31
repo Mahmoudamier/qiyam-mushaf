@@ -60,6 +60,17 @@
             android:name=".alarm.QiyamAlarmReceiver"
             android:exported="false" />
 
+        <!-- Lets the system installer read an update APK downloaded inside the app. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <receiver
             android:name=".widget.BootReceiver"
             android:exported="true">

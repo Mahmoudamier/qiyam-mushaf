@@ -103,21 +103,16 @@ fun HomeScreen(
 ) {
     val quran by viewModel.quran.collectAsStateWithLifecycle()
     val lastReadState by viewModel.lastReadState.collectAsStateWithLifecycle()
-    val session by viewModel.session.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val data = quran ?: run {
         ScreenLoading()
         return
     }
 
-    var showResetDialog by remember { mutableStateOf(false) }
     var updateRelease by remember { mutableStateOf<LatestRelease?>(null) }
     val appContext = LocalContext.current.applicationContext
     LaunchedEffect(Unit) {
         updateRelease = UpdateChecker.check(appContext, BuildConfig.VERSION_NAME)
-    }
-    val stats = remember(data, session) {
-        SessionStats.from(data, session, LocalDate.now().toEpochDay())
     }
 
     LazyColumn(
@@ -135,14 +130,6 @@ fun HomeScreen(
             Spacer(Modifier.height(18.dp))
             HeroCard(state = lastReadState, quran = data, onContinue = onContinue, onStart = onStart)
         }
-        item(key = "bookmarks") {
-            Spacer(Modifier.height(28.dp))
-            BookmarksSection(
-                bookmarks = bookmarks,
-                onOpenBookmarks = onOpenBookmarks,
-                onOpenBookmark = { onContinue(it.page) },
-            )
-        }
         item(key = "start_header") {
             Spacer(Modifier.height(28.dp))
             SectionHeader(title = "بدء قراءة جديدة", subtitle = "اختر نقطة البداية المناسبة لك")
@@ -151,9 +138,13 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             StartGrid(onStart = onStart)
         }
-        item(key = "session") {
+        item(key = "bookmarks") {
             Spacer(Modifier.height(28.dp))
-            SessionSection(stats = stats, onReset = { showResetDialog = true })
+            BookmarksSection(
+                bookmarks = bookmarks,
+                onOpenBookmarks = onOpenBookmarks,
+                onOpenBookmark = { onContinue(it.page) },
+            )
         }
         item(key = "footer") {
             Spacer(Modifier.height(26.dp))
@@ -169,33 +160,6 @@ fun HomeScreen(
 
     updateRelease?.let { release ->
         UpdateAvailableDialog(release = release, onDismiss = { updateRelease = null })
-    }
-
-    if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            containerColor = Paper,
-            shape = RoundedCornerShape(26.dp),
-            title = {
-                Text("تصفير جلسة اليوم", style = MaterialTheme.typography.titleLarge, color = Ink)
-            },
-            text = {
-                Text(
-                    "سيتم مسح سجل الصفحات التي قرأتها اليوم فقط. لن يتأثر آخر موضع قراءة ولا العلامات المرجعية.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkSoft,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.resetSession()
-                    showResetDialog = false
-                }) { Text("تصفير", color = Forest, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) { Text("إلغاء", color = Muted) }
-            },
-        )
     }
 }
 
@@ -395,27 +359,27 @@ private fun StartGrid(onStart: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuickTile(
+                title = "حزب",
+                subtitle = "٦٠ حزبًا",
+                icon = Icons.Rounded.Layers,
+                modifier = Modifier.weight(1f),
+                onClick = { onStart("hizb") },
+            )
+            QuickTile(
                 title = "سورة",
                 subtitle = "١١٤ سورة",
                 icon = Icons.Rounded.MenuBook,
                 modifier = Modifier.weight(1f),
                 onClick = { onStart("surah") },
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuickTile(
                 title = "جزء",
                 subtitle = "٣٠ جزءًا",
                 icon = Icons.Rounded.AutoStories,
                 modifier = Modifier.weight(1f),
                 onClick = { onStart("juz") },
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickTile(
-                title = "حزب",
-                subtitle = "٦٠ حزبًا",
-                icon = Icons.Rounded.Layers,
-                modifier = Modifier.weight(1f),
-                onClick = { onStart("hizb") },
             )
             QuickTile(
                 title = "ربع حزب",
@@ -501,75 +465,6 @@ private fun PageTile(onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
         )
     }
-}
-
-@Composable
-private fun SessionSection(stats: SessionStats, onReset: () -> Unit) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionHeader(
-                title = "جلسة اليوم",
-                subtitle = "حصيلة قراءتك اليوم",
-                modifier = Modifier.weight(1f),
-            )
-            if (stats.pages > 0) {
-                TextButton(
-                    onClick = onReset,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    Text("تصفير", style = MaterialTheme.typography.labelLarge, color = Forest)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Paper)
-                .border(1.dp, Line, RoundedCornerShape(24.dp))
-                .padding(horizontal = 12.dp, vertical = 18.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatCell(value = stats.pages, label = "صفحة", modifier = Modifier.weight(1f))
-                StatDivider()
-                StatCell(value = stats.hizbs, label = "حزبًا", modifier = Modifier.weight(1f))
-                StatDivider()
-                StatCell(value = stats.juzs, label = "جزءًا", modifier = Modifier.weight(1f))
-            }
-            if (stats.pages == 0) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "لم تسجّل قراءة اليوم بعد. افتح المصحف وسيُسجَّل تقدمك تلقائيًا.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatCell(value: Int, label: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = ArabicText.digits(value),
-            fontFamily = AmiriDisplay,
-            fontWeight = FontWeight.Bold,
-            fontSize = 32.sp,
-            lineHeight = 36.sp,
-            color = Forest,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
-    }
-}
-
-@Composable
-private fun StatDivider() {
-    Box(Modifier.width(1.dp).height(38.dp).background(Line))
 }
 
 @Composable
