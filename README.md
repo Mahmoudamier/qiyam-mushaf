@@ -1,69 +1,21 @@
-# قيام — مصحف قيام الليل
+# Qiyam (قيام) — Night Prayer Mushaf
 
-<p align="center"><img src="docs/logo.png" alt="شعار قيام" width="150"></p>
+## About
 
-مصحف المدينة النبوية كاملًا على هاتفك، مصمّم خصيصًا لقراءة القرآن أثناء صلاة قيام الليل:
-صفحة نقية بلا مشتتات، وتقليب بأقل حركة ممكنة وأنت واقف تصلي، ومنبّه يوقظك لقيام الليل.
+A complete Madinah Mushaf reader for Android, designed for reading the Quran during night prayer (Qiyam): a clean page with no distractions, minimal-movement page turning, a Qiyam alarm, and bounded Hizb/Juz/Rub sessions — fully offline.
 
-[![أحدث إصدار](https://img.shields.io/github/v/release/Mahmoudamier/qiyam-mushaf?label=أحدث%20إصدار&style=for-the-badge)](https://github.com/Mahmoudamier/qiyam-mushaf/releases/latest)
-[![التنزيل](https://img.shields.io/badge/تنزيل-APK%20للأندرويد-green?style=for-the-badge)](https://github.com/Mahmoudamier/qiyam-mushaf/releases/latest)
+## Features
 
-| الرئيسية | قراءة المصحف | الأحزاب بنطاقات صفحاتها |
-| --- | --- | --- |
-| ![الرئيسية](docs/screenshots/01-home.png) | ![المصحف](docs/screenshots/02-reader.png) | ![الأحزاب](docs/screenshots/03-picker-hizbs.png) |
+- Complete Madinah print Mushaf (604 pages) stored inside the app — works fully offline
+- Horizontal page-flip reading or continuous vertical scrolling
+- Turn pages by swiping or with the phone volume keys — a passing touch never turns the page
+- Start a Hizb, Juz or Rub session that begins and ends within its bounds, with page-range indicators and in-session progress
+- Instant surah search by name, plus jump to a specific page or your last reading position
+- Named bookmarks and home-screen widgets showing your last position
+- Daily Qiyam alarm at a time you choose
+- In-app updates: notified of a new version and can download and install it without leaving the app
+- No accounts and no ads; only update checks use the internet
 
-| الإعدادات والمنبّه | عن التطبيق والتحديثات |
-| --- | --- |
-| ![الإعدادات](docs/screenshots/04-settings.png) | ![عن التطبيق](docs/screenshots/05-about.png) |
+## Download
 
----
-
-## لماذا قيام؟
-
-- **المصحف كاملًا كما في الطبعة**: ٦٠٤ صفحات بخطوط المجمع الأصلية، بسملات وعناوين سور وأرقام آيات مثل مصحف المدينة تمامًا.
-- **تركيز تام أثناء الصلاة**: المصحف يفتح نظيفًا بلا أي أدوات أو أشرطة هاتف، والشاشة تبقى مضاءة طوال القراءة.
-- **تقليب بأقل حركة**: اسحب يمينًا للتالية ويسارًا للسابقة كتقليب الكتاب، أو اضغط زرّي الصوت في الهاتف — دون أن تظهر أي واجهة. واللمس العابر لا يقلب الصفحة أبدًا.
-- **وضعان للقراءة**: تقليب أفقي، أو تمرير عمودي متواصل تنزلق فيه الصفحات تحت بعضها.
-- **حزب أو جزء أو ربع كاملًا**: ابدأ من أوله واختم عند آخره ولا يكمل بعدك — مع نطاق الصفحات وعددها ظاهرًا قبل الدخول، وعدّاد تقدّم داخل الجلسة.
-- **ابحث وابدأ من أي موضع**: بحث فوري باسم السورة، أو جزء/حزب/ربع/صفحة محددة، وآخر موضع قراءة يُحفظ تلقائيًا دائمًا.
-- **علامات مرجعية باسمائك** تظهر في آخر الصفحة الرئيسية، وودجات للشاشة تعرض آخر موضع وتفتحه بلمسة.
-- **منبّه قيام الليل**: تنبيه يومي لطيف في الوقت الذي تختاره.
-- **تحديث داخل التطبيق**: عندما يصدر تحديث جديد يصلك تنبيه داخل التطبيق لتنزيله وتثبيته دون مغادرته.
-
-## أثناء الصلاة
-
-- اسحب يمينًا للصفحة التالية، ويسارًا للسابقة — أو اضغط زرّي الصوت.
-- المس أي مكان على الصفحة مرة لإظهار الأدوات ومرة لإخفائها (لا تقلب الصفحة أبدًا).
-- الأدوات وأشرطة الهاتف نفسها تختفي أثناء القراءة وتعود فقط عند اللمس.
-- يمكنك اختيار التمرير العمودي بدل التقليب من الإعدادات.
-
-## التثبيت
-
-1. نزّل أحدث ملف APK من [صفحة الإصدارات](https://github.com/Mahmoudamier/qiyam-mushaf/releases/latest).
-2. افتح الملف وثبّته (قد يطلب منك الهاتف مرة واحدة السماح بالتثبيت من المتصفح/التطبيق).
-3. التحديثات القادمة تصل داخل التطبيق نفسه.
-
-> حجم التطبيق (~١٥٠ ميجابايت) لأن خطوط الصفحات الستمانة مخزّنة داخل التطبيق ليعمل كاملًا دون إنترنت.
-
-## الخصوصية
-
-- بلا حسابات ولا إعلانات ولا أي تتبّع؛ القراءة كلها دون إنترنت.
-- الإنترنت يُستخدم فقط للتحقق من وجود تحديث جديد وتنزيله داخل التطبيق.
-- كل بياناتك (آخر موضع، العلامات، المنبّه) محفوظة على جهازك فقط.
-
-## المصادر والتراخيص
-
-نص المصحف وخطوط الصفحات من مجمع الملك فهد لطباعة المصحف الشريف عبر QUL، وفهارس الأحزاب والأجزاء من QUL/Tarteel، وخطوط الواجهة من مصادر مفتوحة (Amiri وIBM Plex Sans Arabic). التفصيل في [`docs/SOURCES.md`](docs/SOURCES.md).
-
-لا يحتوي التطبيق على أي نص قرآني مُولَّد آليًا؛ كل الحروف من خطوط المجمع الرسمية.
-
-<details>
-<summary>للمطورين: البناء من المصدر</summary>
-
-```bash
-./gradlew :app:testDebugUnitTest   # الاختبارات
-./gradlew :app:assembleRelease     # APK موقّع (يحتاج keystore.properties)
-```
-
-التطبيق بـKotlin وJetpack Compose، ويعمل بلا خادم وبلا حسابات.
-</details>
+- [qiyam-1.5.0-release.apk](https://github.com/Mahmoudamier/qiyam-mushaf/releases/latest/download/qiyam-1.5.0-release.apk)
