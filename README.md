@@ -10,6 +10,7 @@ A complete Madinah Mushaf reader for Android, designed for reading the Quran dur
 - Horizontal page-flip reading or continuous vertical scrolling
 - Turn pages by swiping or with the phone volume keys — a passing touch never turns the page
 - Start a Hizb, Juz or Rub session that begins and ends within its bounds, with page-range indicators and in-session progress
+- The home page shows the last hizb you finished, its juz and page range, the date you finished it, and how many of the 60 hizbs you have completed so far — tap the card to reopen that hizb
 - Instant surah search by name, plus jump to a specific page or your last reading position
 - Named bookmarks and home-screen widgets showing your last position
 - Daily Qiyam alarm at a time you choose
@@ -18,4 +19,4 @@ A complete Madinah Mushaf reader for Android, designed for reading the Quran dur
 
 ## Download
 
-- [qiyam-1.5.0-release.apk](https://github.com/Mahmoudamier/qiyam-mushaf/releases/latest/download/qiyam-1.5.0-release.apk)
+- [qiyam-1.6.0-release.apk](https://github.com/Mahmoudamier/qiyam-mushaf/releases/latest/download/qiyam-1.6.0-release.apk)

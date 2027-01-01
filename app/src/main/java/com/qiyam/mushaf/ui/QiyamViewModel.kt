@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.qiyam.mushaf.data.AppSettings
 import com.qiyam.mushaf.data.BookmarkEntity
 import com.qiyam.mushaf.data.BookmarkRepository
+import com.qiyam.mushaf.data.HizbCompletion
 import com.qiyam.mushaf.data.LastRead
 import com.qiyam.mushaf.data.NavMode
 import com.qiyam.mushaf.data.QiyamDatabase
@@ -13,6 +14,7 @@ import com.qiyam.mushaf.data.QuranData
 import com.qiyam.mushaf.data.QuranRepository
 import com.qiyam.mushaf.data.SessionInfo
 import com.qiyam.mushaf.data.SettingsStore
+import com.qiyam.mushaf.util.HizbSession
 import com.qiyam.mushaf.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +74,10 @@ class QiyamViewModel(application: Application) : AndroidViewModel(application) {
     val session: StateFlow<SessionInfo> = store.session
         .stateIn(viewModelScope, SharingStarted.Eagerly, SessionInfo())
 
+    /** The last hizb finished in a bounded session, or null when none was finished yet. */
+    val lastHizbDone: StateFlow<HizbCompletion?> = store.lastHizbDone
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** Incremented whenever the app is opened from a widget's "continue reading" action. */
     val continueEvent = MutableStateFlow(0)
 
@@ -108,6 +114,19 @@ class QiyamViewModel(application: Application) : AndroidViewModel(application) {
     fun resetSession() {
         viewModelScope.launch(Dispatchers.IO) {
             store.resetSession(LocalDate.now().toEpochDay())
+        }
+    }
+
+    /**
+     * Called once when a bounded session reaches its last page having opened every page before
+     * it. A finished hizb is remembered as "آخر حزب أتممته"; a finished juz counts both of its
+     * hizbs, with the second one as the most recent.
+     */
+    fun onSessionFinished(kind: Int, number: Int) {
+        val hizbs = HizbSession.hizbsFinished(kind, number)
+        if (hizbs.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            store.markHizbsCompleted(hizbs)
         }
     }
 

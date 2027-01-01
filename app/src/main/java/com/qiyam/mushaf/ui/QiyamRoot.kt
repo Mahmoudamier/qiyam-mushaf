@@ -71,6 +71,9 @@ fun QiyamRoot(
                 viewModel = viewModel,
                 onContinue = { page -> nav.navigate(Routes.reader(page)) { launchSingleTop = true } },
                 onStart = { tab -> nav.navigate(Routes.picker(tab)) { launchSingleTop = true } },
+                onOpenSession = { page, end, kind ->
+                    nav.navigate(Routes.reader(page, end, kind)) { launchSingleTop = true }
+                },
                 onOpenBookmarks = { nav.navigate(Routes.BOOKMARKS) { launchSingleTop = true } },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
             )

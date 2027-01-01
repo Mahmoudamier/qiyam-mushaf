@@ -8,6 +8,7 @@ import com.qiyam.mushaf.data.SessionInfo
 import com.qiyam.mushaf.data.SettingsStore
 import com.qiyam.mushaf.ui.SessionStats
 import com.qiyam.mushaf.util.ArabicText
+import com.qiyam.mushaf.util.HizbSession
 import com.qiyam.mushaf.util.PageTurn
 import com.qiyam.mushaf.util.UpdateChecker
 import org.junit.Assert.assertEquals
@@ -186,5 +187,60 @@ class LogicTest {
             "viewModel must not mutate bookmarks when a page is viewed",
             viewModelSource.substringAfter("fun onPageViewed").substringBefore("fun resetSession").contains("bookmarkRepository"),
         )
+    }
+
+    @Test
+    fun storedCompletedHizbsAreSanitised() {
+        assertEquals(setOf(1, 4, 60), SettingsStore.parseHizbs("1,4, 61, abc, 60, 0, -3"))
+        assertEquals(emptySet<Int>(), SettingsStore.parseHizbs(null))
+        assertEquals(emptySet<Int>(), SettingsStore.parseHizbs(""))
+    }
+
+    @Test
+    fun hizbSessionOnlyCountsWhenEveryPageWasOpened() {
+        // Reading hizb 1 in order (pages 1..10) finishes it…
+        val start = quran.hizbStartPage(1)
+        val end = quran.hizbEndPage(1)
+        assertEquals(1, start)
+        assertEquals(10, end)
+        var visited = emptySet<Int>()
+        for (page in start..end) visited = visited + page
+        assertTrue(HizbSession.covers(visited, start, end))
+        // …while jumping straight to the last page does not.
+        assertFalse(HizbSession.covers(setOf(end), start, end))
+        assertFalse(HizbSession.covers(visited - 5, start, end))
+        // Revisiting pages never loses earlier ones; the encoding round-trips.
+        assertEquals(setOf(1, 2, 10), HizbSession.decode(HizbSession.encode(setOf(10, 1, 2, 2))))
+        assertEquals(emptySet<Int>(), HizbSession.decode("0, 605, x"))
+        assertFalse(HizbSession.covers(visited, 5, 4))
+    }
+
+    @Test
+    fun finishedSessionsMapToTheirHizbs() {
+        // A hizb session finishes its own hizb; a juz session finishes its two hizbs in order.
+        assertEquals(listOf(1), HizbSession.hizbsFinished(HizbSession.KIND_HIZB, 1))
+        assertEquals(listOf(7), HizbSession.hizbsFinished(HizbSession.KIND_HIZB, 7))
+        assertEquals(listOf(1, 2), HizbSession.hizbsFinished(HizbSession.KIND_JUZ, 1))
+        assertEquals(listOf(59, 60), HizbSession.hizbsFinished(HizbSession.KIND_JUZ, 30))
+        // A rub session or an open reading finishes no hizb; out-of-range numbers are ignored.
+        assertEquals(emptyList<Int>(), HizbSession.hizbsFinished(HizbSession.KIND_RUB, 1))
+        assertEquals(emptyList<Int>(), HizbSession.hizbsFinished(0, 1))
+        assertEquals(emptyList<Int>(), HizbSession.hizbsFinished(HizbSession.KIND_HIZB, 61))
+        assertEquals(emptyList<Int>(), HizbSession.hizbsFinished(HizbSession.KIND_JUZ, 31))
+    }
+
+    @Test
+    fun everyHizbHasAValidPageRangeAndJuz() {
+        assertEquals(11, quran.hizbStartPage(2))
+        assertEquals(21, quran.hizbEndPage(2))
+        assertEquals(591, quran.hizbStartPage(60))
+        assertEquals(604, quran.hizbEndPage(60))
+        for (n in 1..60) {
+            val s = quran.hizbStartPage(n)
+            val e = quran.hizbEndPage(n)
+            assertTrue("hizb $n range $s..$e", s <= e && e - s + 1 in 9..14)
+            assertEquals(quran.hizb.first { it.n == n }.juz, quran.hizbJuz(n))
+            assertTrue(quran.hizbJuz(n) in 1..30)
+        }
     }
 }

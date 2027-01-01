@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qiyam.mushaf.data.BookmarkEntity
+import com.qiyam.mushaf.data.HizbCompletion
 import com.qiyam.mushaf.data.QuranData
 import com.qiyam.mushaf.ui.LastReadState
 import com.qiyam.mushaf.ui.QiyamViewModel
@@ -88,6 +91,7 @@ import com.qiyam.mushaf.ui.theme.Line
 import com.qiyam.mushaf.ui.theme.Muted
 import com.qiyam.mushaf.ui.theme.Paper
 import com.qiyam.mushaf.ui.theme.Sage
+import com.qiyam.mushaf.ui.theme.SageDeep
 import com.qiyam.mushaf.ui.theme.SageLight
 import com.qiyam.mushaf.util.ArabicText
 import com.qiyam.mushaf.util.LatestRelease
@@ -99,11 +103,13 @@ fun HomeScreen(
     viewModel: QiyamViewModel,
     onContinue: (Int) -> Unit,
     onStart: (String) -> Unit,
+    onOpenSession: (Int, Int, Int) -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val quran by viewModel.quran.collectAsStateWithLifecycle()
     val lastReadState by viewModel.lastReadState.collectAsStateWithLifecycle()
+    val lastHizbDone by viewModel.lastHizbDone.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val data = quran ?: run {
         ScreenLoading()
@@ -130,6 +136,15 @@ fun HomeScreen(
         item(key = "hero") {
             Spacer(Modifier.height(18.dp))
             HeroCard(state = lastReadState, quran = data, onContinue = onContinue, onStart = onStart)
+        }
+        item(key = "last_hizb") {
+            Spacer(Modifier.height(14.dp))
+            LastHizbCard(
+                completion = lastHizbDone,
+                quran = data,
+                onOpen = { hizb -> onOpenSession(data.hizbStartPage(hizb), data.hizbEndPage(hizb), 1) },
+                onStartHizb = { onStart("hizb") },
+            )
         }
         item(key = "start_header") {
             Spacer(Modifier.height(28.dp))
@@ -355,9 +370,170 @@ private fun HeroButton(text: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * "آخر حزب أتممته": the last hizb finished in a bounded hizb/juz session, with the page range of
+ * the hizb, the date it was finished and progress through the 60 hizbs. Tapping it reopens the
+ * hizb as a bounded session; before any hizb is finished it invites the reader to start one.
+ */
 @Composable
-private fun StartGrid(onStart: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun LastHizbCard(
+    completion: HizbCompletion?,
+    quran: QuranData,
+    onOpen: (Int) -> Unit,
+    onStartHizb: () -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    if (completion == null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Paper)
+                .border(1.dp, Line, shape)
+                .clickable(onClick = onStartHizb)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Sage),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Layers, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "آخر حزب أتممته",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = GoldDeep,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text("لم تُتمّ حزبًا بعد", style = MaterialTheme.typography.titleMedium, color = Ink)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "اقرأ أي حزب كاملًا من «بدء قراءة جديدة» وسيظهر هنا آخر حزب أتممته مع عدد الأحزاب التي أتممتها.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.Rounded.ChevronLeft,
+                contentDescription = "بدء حزب",
+                tint = Muted.copy(alpha = 0.7f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        return
+    }
+
+    val hizb = completion.hizb
+    val start = quran.hizbStartPage(hizb)
+    val end = quran.hizbEndPage(hizb)
+    val juz = quran.hizbJuz(hizb)
+    val count = completion.completedCount.coerceIn(1, 60)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Paper)
+            .border(1.dp, Line, shape)
+            .clickable { onOpen(hizb) }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(GoldSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.TaskAlt, contentDescription = null, tint = GoldDeep, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "آخر حزب أتممته",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = GoldDeep,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (completion.completedAt > 0) {
+                    Text(
+                        text = "أُتمّ ${ArabicText.formatDate(completion.completedAt)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "الحزب ${ArabicText.digits(hizb)}",
+                fontFamily = AmiriDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 30.sp,
+                lineHeight = 38.sp,
+                color = Forest,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "الجزء ${ArabicText.digits(juz)} • صفحة ${ArabicText.range(start, end)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(SageDeep),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(count / 60f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(Gold),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (count >= 60) {
+                    "أتممتَ الستين حزبًا — تقبّل الله منك"
+                } else {
+                    "أتممتَ ${ArabicText.digits(count)} من ${ArabicText.digits(60)} حزبًا"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = Forest,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier.size(40.dp).clip(CircleShape).background(Sage),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.ChevronLeft,
+                contentDescription = "فتح الحزب",
+                tint = Forest,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StartGrid(onStart: (String) -> Unit) {    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuickTile(
                 title = "جزء",

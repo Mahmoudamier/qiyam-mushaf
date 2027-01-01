@@ -61,6 +61,17 @@ data class SessionInfo(
     val pages: Set<Int> = emptySet(),
 )
 
+/**
+ * The most recent hizb the reader finished, plus how many distinct hizbs were finished so far.
+ * Shown on the home page as "آخر حزب أتممته".
+ */
+data class HizbCompletion(
+    val hizb: Int,
+    val completedAt: Long,
+    /** Distinct hizbs finished so far, out of the 60. */
+    val completedCount: Int,
+)
+
 object PrefsKeys {
     val navMode = stringPreferencesKey("nav_mode")
     val readingMode = stringPreferencesKey("reading_mode")
@@ -79,6 +90,10 @@ object PrefsKeys {
 
     val sessionDate = longPreferencesKey("session_date")
     val sessionPages = stringPreferencesKey("session_pages")
+
+    val doneHizbs = stringPreferencesKey("done_hizbs")
+    val lastDoneHizb = intPreferencesKey("last_done_hizb")
+    val lastDoneAt = longPreferencesKey("last_done_at")
 }
 
 class SettingsStore(context: Context) {
@@ -117,6 +132,17 @@ class SettingsStore(context: Context) {
         )
     }
 
+    val lastHizbDone: Flow<HizbCompletion?> = data.map { p ->
+        val last = p[PrefsKeys.lastDoneHizb] ?: return@map null
+        if (last !in 1..60) return@map null
+        val done = parseHizbs(p[PrefsKeys.doneHizbs]) + last
+        HizbCompletion(
+            hizb = last,
+            completedAt = p[PrefsKeys.lastDoneAt] ?: 0L,
+            completedCount = done.size,
+        )
+    }
+
     suspend fun saveLastRead(page: MushafPage, now: Long = System.currentTimeMillis()) {
         appContext.qiyamDataStore.edit { p ->
             p[PrefsKeys.lastPage] = page.n
@@ -147,6 +173,21 @@ class SettingsStore(context: Context) {
         }
     }
 
+    /**
+     * Remembers that [hizbs] were finished just now; the last entry becomes "آخر حزب أتممته".
+     * A full juz passes its two hizbs in reading order, a single hizb passes itself.
+     */
+    suspend fun markHizbsCompleted(hizbs: List<Int>, now: Long = System.currentTimeMillis()) {
+        val valid = hizbs.filter { it in 1..60 }
+        if (valid.isEmpty()) return
+        appContext.qiyamDataStore.edit { p ->
+            val done = parseHizbs(p[PrefsKeys.doneHizbs]) + valid
+            p[PrefsKeys.doneHizbs] = done.sorted().joinToString(",")
+            p[PrefsKeys.lastDoneHizb] = valid.last()
+            p[PrefsKeys.lastDoneAt] = now
+        }
+    }
+
     suspend fun setNavMode(value: NavMode) = appContext.qiyamDataStore.edit { it[PrefsKeys.navMode] = value.key }
     suspend fun setReadingMode(value: ReadingMode) = appContext.qiyamDataStore.edit { it[PrefsKeys.readingMode] = value.key }
     suspend fun setAlarmEnabled(value: Boolean) = appContext.qiyamDataStore.edit { it[PrefsKeys.alarmEnabled] = value }
@@ -158,5 +199,9 @@ class SettingsStore(context: Context) {
     companion object {
         fun parsePages(raw: String?): Set<Int> =
             raw?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 1..604 }?.toSet() ?: emptySet()
+
+        /** Same shape as [parsePages], bounded to the 60 hizbs. */
+        fun parseHizbs(raw: String?): Set<Int> =
+            raw?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 1..60 }?.toSet() ?: emptySet()
     }
 }

@@ -83,6 +83,15 @@ data class QuranData(
 
     fun surah(number: Int): Surah = surahs.first { it.n == number }
 
+    /** First page of hizb [n] (1..60), e.g. hizb 1 → page 1, hizb 2 → page 11. */
+    fun hizbStartPage(n: Int): Int = hizb.first { it.n == n }.page
+
+    /** Last page of hizb [n] (1..60): the page before the next hizb starts; the last hizb ends at 604. */
+    fun hizbEndPage(n: Int): Int = if (n >= hizb.size) pages.size else hizb[n].page - 1
+
+    /** The juz that hizb [n] belongs to. */
+    fun hizbJuz(n: Int): Int = hizb.first { it.n == n }.juz
+
     /** Short label such as "البقرة ١:٦" for a page's first ayah. */
     fun pageReference(number: Int): String {
         val p = page(number)

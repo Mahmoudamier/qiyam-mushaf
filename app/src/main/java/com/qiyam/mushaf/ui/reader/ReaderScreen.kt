@@ -92,6 +92,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -149,6 +150,7 @@ import com.qiyam.mushaf.ui.theme.Sage
 import com.qiyam.mushaf.ui.theme.SageDeep
 import com.qiyam.mushaf.ui.theme.SageLight
 import com.qiyam.mushaf.util.ArabicText
+import com.qiyam.mushaf.util.HizbSession
 import com.qiyam.mushaf.util.ReaderVolumeKeys
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -328,16 +330,46 @@ fun ReaderScreen(
         if (!controlsVisible) controlsVisible = true
     }
 
+    // ---- Completion of a bounded session (hizb / juz) ----
+    // Only the pages actually opened during this session count, so jumping straight to the last
+    // page never records a hizb as finished. Kept as text so it survives rotation.
+    val sessionNumber = remember(sessionStart, sessionKind, data) {
+        when (sessionKind) {
+            HizbSession.KIND_HIZB -> data.hizb.firstOrNull { it.page == sessionStart }?.n ?: data.page(sessionStart).hizb
+            HizbSession.KIND_JUZ -> data.juz.firstOrNull { it.page == sessionStart }?.n ?: data.page(sessionStart).juz
+            HizbSession.KIND_RUB -> data.rub.firstOrNull { it.page == sessionStart }?.n ?: data.page(sessionStart).rub
+            else -> 0
+        }
+    }
+    var visitedRaw by rememberSaveable(sessionStart, sessionEnd) { mutableStateOf("") }
+    var completionRecorded by rememberSaveable(sessionStart, sessionEnd) { mutableStateOf(false) }
+
+    fun noteSessionPage(pageNo: Int) {
+        if (!bounded || completionRecorded) return
+        val before = HizbSession.decode(visitedRaw)
+        val visited = if (pageNo in before) before else (before + pageNo).also { visitedRaw = HizbSession.encode(it) }
+        // Checked on every visit to the last page, not only the first one: after jumping ahead
+        // and reading the skipped pages back, returning to the last page still finishes the session.
+        if (pageNo == sessionEnd && HizbSession.covers(visited, sessionStart, sessionEnd)) {
+            completionRecorded = true
+            viewModel.onSessionFinished(sessionKind, sessionNumber)
+        }
+    }
+
     // ---- Persist last read + record today's session when a page settles ----
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { index ->
-            if (!verticalMode) viewModel.onPageViewed(index + 1)
+            if (!verticalMode) {
+                viewModel.onPageViewed(index + 1)
+                noteSessionPage(index + 1)
+            }
         }
     }
     LaunchedEffect(listState, verticalMode) {
         if (!verticalMode) return@LaunchedEffect
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
             viewModel.onPageViewed(firstIndex + item + 1)
+            noteSessionPage(firstIndex + item + 1)
         }
     }
     // ---- Warm the fonts of neighbouring pages so turning a page is instant ----
@@ -542,11 +574,11 @@ fun ReaderScreen(
             ) {
                 Text(
                     text = if (sessionKind == 2) {
-                        "أتممتَ الجزء ${ArabicText.digits(currentPage.juz)} — تقبّل الله منك"
+                        "أتممتَ الجزء ${ArabicText.digits(sessionNumber)} — تقبّل الله منك"
                     } else if (sessionKind == 3) {
-                        "أتممتَ الربع ${ArabicText.digits(currentPage.rub)} — تقبّل الله منك"
+                        "أتممتَ الربع ${ArabicText.digits(sessionNumber)} — تقبّل الله منك"
                     } else {
-                        "أتممتَ الحزب ${ArabicText.digits(currentPage.hizb)} — تقبّل الله منك"
+                        "أتممتَ الحزب ${ArabicText.digits(sessionNumber)} — تقبّل الله منك"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = Paper,
@@ -641,11 +673,11 @@ fun ReaderScreen(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = if (bounded && sessionKind == 2) {
-                            "الجزء ${ArabicText.digits(currentPage.juz)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الجزء"
+                            "الجزء ${ArabicText.digits(sessionNumber)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الجزء"
                         } else if (bounded && sessionKind == 3) {
-                            "الربع ${ArabicText.digits(currentPage.rub)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الربع"
+                            "الربع ${ArabicText.digits(sessionNumber)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الربع"
                         } else if (bounded) {
-                            "الحزب ${ArabicText.digits(currentPage.hizb)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الحزب"
+                            "الحزب ${ArabicText.digits(sessionNumber)} • صفحة ${ArabicText.digits(currentPage.n - sessionStart + 1)} من ${ArabicText.digits(sessionCount)} في هذا الحزب"
                         } else {
                             "الجزء ${ArabicText.digits(currentPage.juz)} • الحزب ${ArabicText.digits(currentPage.hizb)} • الربع ${ArabicText.digits(currentPage.rub)}"
                         },
